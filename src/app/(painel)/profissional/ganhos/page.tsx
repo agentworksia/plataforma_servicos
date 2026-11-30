@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { getSettingNumber } from "@/lib/settings";
+import { ComoRecebo } from "./como-recebo";
 import { formatData, formatBRL } from "@/lib/format";
 import { STATUS_PAYOUT } from "@/lib/bookings/display";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -24,6 +26,8 @@ export default async function GanhosPage() {
         },
       })
     : [];
+
+  const prazoDias = await getSettingNumber("PRAZO_LIBERACAO_REPASSE_DIAS", 2);
 
   const recebido = payouts.filter((p) => p.status === "PAGO").reduce((s, p) => s + p.valor, 0);
   const aReceber = payouts.filter((p) => p.status !== "PAGO" && p.status !== "CANCELADO").reduce((s, p) => s + p.valor, 0);
@@ -60,6 +64,8 @@ export default async function GanhosPage() {
           ))}
         </ul>
       )}
+
+      <ComoRecebo prazoDias={prazoDias} email={user.email ?? undefined} />
     </section>
   );
 }
