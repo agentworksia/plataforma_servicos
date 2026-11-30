@@ -138,6 +138,21 @@ Regras de negócio que não são óbvias pelo código:
 - **Split, não retenção.** O Asaas credita a parte da profissional junto com o pagamento e não
   tem campo para segurar. O que protege a cliente é o estorno, que o Asaas reverte também no
   split. Por isso nenhum texto do site promete retenção — se for reescrever, não reintroduza.
+  Consequência prática: com `ASAAS_SPLIT=on`, **"liberar repasse" não move dinheiro** —
+  `liberarRepasse` devolve `jaCreditadoPeloSplit` e o `Payout` existe só para conciliação.
+  Quem paga a profissional é o pagamento da cliente, não o clique do admin.
+- **A chave do Asaas começa com `$`, e isso quebra arquivos `.env`.** O carregador do Next
+  expande `$algo` como referência a outra variável, então a chave chega vazia e o erro é
+  "PAYMENT_PROVIDER=asaas exige ASAAS_API_KEY" com o arquivo preenchido. Escapar com `\$` e
+  aspas simples também não resolveram. Para rodar local contra o Asaas, exporte no shell:
+  `PAYMENT_PROVIDER=asaas ASAAS_API_KEY='$aact_...' npm run dev`. Na Vercel não acontece,
+  porque lá as variáveis vêm do painel.
+- **Nada vai ao local antes de a cliente pagar.** `AGENDADO` significa pago: só a cobrança
+  confirmada põe o serviço nesse estado, e `iniciarServico`/`concluirServico` exigem pagamento
+  e que o dia do serviço tenha chegado. A atribuição manual do admin gera a cobrança como o
+  aceite e se desfaz se o provedor recusar; numa série, as ocorrências futuras ficam
+  reservadas em `AGUARDANDO_PAGAMENTO` e são cobradas pelo cron 48 h antes da data.
+  Liberar repasse confere se existe pagamento — antes dava para pagar serviço não cobrado.
 - **Cadastro: dois caminhos.** `/cadastro` é uma **tela de escolha**, não um formulário —
   `/cadastro/cliente` e `/cadastro/profissional` é que têm os formulários. Antes `/cadastro`
   era o formulário de cliente e o caminho da diarista era um link de rodapé: alguém preencheu
