@@ -22,8 +22,8 @@ const PASSOS = [
     texto: "Tipo de serviço, endereço, data, horário e duração. Leva menos de dois minutos.",
   },
   {
-    titulo: "Veja o preço e pague",
-    texto: "O valor vem da tabela e aparece antes de confirmar. Sem visita, sem orçamento. Você ainda não paga nada.",
+    titulo: "Veja o preço antes de confirmar",
+    texto: "O valor vem da tabela e aparece na hora. Sem visita, sem orçamento. Você ainda não paga nada.",
   },
   {
     titulo: "A profissional aceita e você paga",
@@ -32,7 +32,8 @@ const PASSOS = [
   },
   {
     titulo: "Você avalia no final",
-    texto: "A avaliação libera o repasse e conta para quem é chamada primeiro nos próximos serviços.",
+    texto:
+      "A profissional só recebe depois que o serviço é concluído. A sua avaliação conta para quem é chamada primeiro nas próximas vezes.",
   },
 ];
 
@@ -43,9 +44,9 @@ const GARANTIAS = [
       "Toda profissional envia documento com foto e comprovante de endereço. A conta só é liberada depois que alguém da equipe confere — não é aprovação automática.",
   },
   {
-    titulo: "Você só paga quando alguém aceita",
+    titulo: "O valor fica retido até o serviço terminar",
     texto:
-      "Nada é cobrado no agendamento. A cobrança chega depois que uma profissional aceita o serviço — e se ele não acontecer, o valor volta integralmente.",
+      "Nada é cobrado no agendamento: a cobrança chega depois que uma profissional aceita. O que você paga fica na conta da plataforma, e a parte dela só é transferida quando o serviço é concluído — se não acontecer, o dinheiro está aqui para voltar integralmente para você.",
   },
   {
     titulo: "Cancelamento sem custo até 24 h antes",

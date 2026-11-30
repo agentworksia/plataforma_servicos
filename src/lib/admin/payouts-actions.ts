@@ -7,7 +7,18 @@ import { payments } from "@/lib/payments";
 
 export type PayoutState = { erro?: string; ok?: string } | undefined;
 
-async function liberarUm(payoutId: string) {
+/**
+ * Antes desta data a cobrança do serviço saía com split, e o Asaas creditava a
+ * profissional no ato do pagamento da cliente. Liberar um repasse desses aqui
+ * transferiria o valor uma segunda vez — o dinheiro dela já saiu da plataforma.
+ * Essas cobranças se resolvem na mão; o modelo de retenção só vale para as novas.
+ * A data é o commit que tirou o split (7d6ad90), em UTC — o banco grava em UTC.
+ */
+const INICIO_DA_RETENCAO = new Date("2026-11-30T13:59:00.000Z");
+
+type Liberacao = { ok: boolean; motivo?: string };
+
+async function liberarUm(payoutId: string): Promise<Liberacao> {
   const p = await db.payout.findUnique({
     where: { id: payoutId },
     select: {
@@ -17,16 +28,24 @@ async function liberarUm(payoutId: string) {
       professionalId: true,
       bookingId: true,
       professional: { select: { repassePixChave: true, asaasWalletId: true } },
-      booking: { select: { payment: { select: { status: true } } } },
+      booking: { select: { payment: { select: { status: true, criadoEm: true } } } },
     },
   });
-  if (!p || p.status !== "PENDENTE") return false;
+  if (!p || p.status !== "PENDENTE") return { ok: false };
 
   // Sem esta checagem a plataforma pagava do próprio bolso: "liberar elegíveis" olhava
   // só se o serviço estava concluído, e um serviço podia chegar a concluído sem cobrança.
   const pagamento = p.booking.payment;
   if (!pagamento || (pagamento.status !== "PAGO_RETIDO" && pagamento.status !== "LIBERADO")) {
-    return false;
+    return { ok: false, motivo: "a cliente não pagou este serviço" };
+  }
+
+  if (pagamento.criadoEm < INICIO_DA_RETENCAO) {
+    return {
+      ok: false,
+      motivo:
+        "esta cobrança é anterior à retenção e saiu com split — a profissional já foi creditada pelo Asaas quando a cliente pagou. Dê baixa manualmente, sem transferir de novo",
+    };
   }
 
   const resultado = await payments.liberarRepasse({
@@ -54,18 +73,19 @@ async function liberarUm(payoutId: string) {
     }),
     db.payment.updateMany({ where: { bookingId: p.bookingId }, data: { status: "LIBERADO" } }),
   ]);
-  return true;
+  return { ok: true };
 }
 
 export async function liberarRepasse(_prev: PayoutState, formData: FormData): Promise<PayoutState> {
   await requireRole("ADMIN");
   const payoutId = String(formData.get("payoutId") ?? "");
   if (!payoutId) return { erro: "Repasse inválido." };
-  const ok = await liberarUm(payoutId);
+  const r = await liberarUm(payoutId);
   revalidatePath("/admin/repasses");
-  return ok
-    ? { ok: "Repasse liberado." }
-    : { erro: "Repasse não liberado: ou não está pendente, ou a cliente não pagou este serviço." };
+  if (r.ok) return { ok: "Repasse liberado." };
+  return {
+    erro: `Repasse não liberado: ${r.motivo ?? "ele não está mais pendente"}.`,
+  };
 }
 
 export async function liberarElegiveis(_prev: PayoutState, _formData: FormData): Promise<PayoutState> {
@@ -75,7 +95,17 @@ export async function liberarElegiveis(_prev: PayoutState, _formData: FormData):
     select: { id: true },
   });
   let n = 0;
-  for (const p of elegiveis) if (await liberarUm(p.id)) n++;
+  let barrados = 0;
+  for (const p of elegiveis) {
+    const r = await liberarUm(p.id);
+    if (r.ok) n++;
+    else if (r.motivo) barrados++;
+  }
   revalidatePath("/admin/repasses");
-  return { ok: `${n} repasse(s) liberado(s).` };
+  return {
+    ok:
+      barrados > 0
+        ? `${n} repasse(s) liberado(s). ${barrados} ficaram de fora — abra um a um para ver o motivo.`
+        : `${n} repasse(s) liberado(s).`,
+  };
 }

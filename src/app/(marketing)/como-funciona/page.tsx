@@ -17,15 +17,18 @@ export default function ComoFuncionaPage() {
       <p className="mt-2 text-areia-700">
         A plataforma procura automaticamente uma profissional verificada — você não precisa procurar nem
         negociar. Quando alguém aceita, chega o Pix ou o link de cartão, e o serviço fica confirmado
-        assim que você paga. Se o serviço não acontecer, ou se você cancelar com 24 horas de
-        antecedência, o valor volta integralmente. Ao final, você avalia o serviço.
+        assim que você paga. O valor fica retido na conta da plataforma: a parte da profissional só é
+        transferida para ela depois que o serviço é concluído. É isso que garante o dinheiro em caixa para
+        devolver — se o serviço não acontecer, ou se você cancelar com 24 horas de antecedência, o valor
+        volta integralmente. Ao final, você avalia o serviço.
       </p>
 
       <h2 className="mt-8 titulo-secao text-xl text-areia-900">Para quem trabalha</h2>
       <p className="mt-2 text-areia-700">
         A diarista se cadastra, envia documento com foto, define as regiões que atende, os tipos de serviço
         e a disponibilidade na agenda. O cadastro passa por aprovação manual. Depois de aprovada, ela recebe
-        ofertas de serviço e aceita ou recusa cada uma dentro de um prazo.
+        ofertas de serviço e aceita ou recusa cada uma dentro de um prazo. O repasse de cada serviço cai na
+        conta dela depois da conclusão, descontada a comissão da plataforma.
       </p>
       <p className="mt-2 text-areia-700">
         As diaristas são autônomas e não têm vínculo com a plataforma: o serviço é contratado entre a

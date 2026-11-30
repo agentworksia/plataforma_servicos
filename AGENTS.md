@@ -149,7 +149,11 @@ Regras de negócio que não são óbvias pelo código:
     transferência não tem destino.
   - `ASAAS_SPLIT` **foi removida**. Isto é regra de negócio, não configuração.
   - Cobranças criadas antes dessa data já têm split gravado no Asaas e vão creditar
-    automaticamente — o modelo novo só vale para cobranças novas.
+    automaticamente — o modelo novo só vale para cobranças novas. Liberar o repasse de uma
+    delas transferiria o valor **de novo**, então `payouts-actions` barra toda cobrança
+    anterior a `INICIO_DA_RETENCAO` e manda dar baixa na mão. Era um clique de distância:
+    a diária da Silmara (R$ 136,00 para a Bruna) já estava na fila de repasse com o split
+    pago.
 - **A chave do Asaas começa com `$`, e isso quebra arquivos `.env`.** O carregador do Next
   expande `$algo` como referência a outra variável, então a chave chega vazia e o erro é
   "PAYMENT_PROVIDER=asaas exige ASAAS_API_KEY" com o arquivo preenchido. Escapar com `\$` e
