@@ -32,8 +32,11 @@ export type LiberarRepasseInput = {
   payoutId: string;
   professionalId: string;
   valorCentavos: number;
+  /** Chave Pix da profissional: destino preferido, porque cai na conta do banco dela. */
   chavePix?: string;
-  /** Carteira Asaas da profissional, quando ela tem subconta. */
+  /** Tipo da chave como o cadastro guarda: CPF | EMAIL | TELEFONE | ALEATORIA. */
+  tipoChavePix?: string;
+  /** Carteira Asaas da profissional. Só usada quando não há chave Pix. */
   walletId?: string;
 };
 
@@ -97,6 +100,8 @@ export interface PaymentProvider {
   consultarStatus(providerId: string): Promise<StatusCobranca>;
   reembolsar(providerId: string, valorCentavos?: number): Promise<void>;
   liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado>;
+  /** Estado atual de um repasse já enviado. O Pix pode sair "processando" e liquidar depois. */
+  consultarRepasse(providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU">;
   criarSubconta(input: SubcontaInput): Promise<SubcontaCriada>;
   criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada>;
   cancelarAssinatura(providerId: string): Promise<void>;

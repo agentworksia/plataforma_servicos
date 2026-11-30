@@ -11,7 +11,10 @@ export const metadata: Metadata = { title: "Ganhos" };
 
 export default async function GanhosPage() {
   const user = await requireRole("PROFISSIONAL");
-  const perfil = await db.professionalProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
+  const perfil = await db.professionalProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true, repassePixChave: true },
+  });
   const payouts = perfil
     ? await db.payout.findMany({
         where: { professionalId: perfil.id },
@@ -65,7 +68,7 @@ export default async function GanhosPage() {
         </ul>
       )}
 
-      <ComoRecebo prazoDias={prazoDias} email={user.email ?? undefined} />
+      <ComoRecebo prazoDias={prazoDias} chavePix={perfil?.repassePixChave ?? undefined} />
     </section>
   );
 }

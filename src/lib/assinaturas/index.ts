@@ -173,10 +173,11 @@ export async function registrarMensalidadeAtrasada(assinaturaProviderId: string)
 }
 
 /**
- * Carteira Asaas é obrigatória para receber, com ou sem split: com split ela é o destino
- * da divisão; sem split, é o destino da transferência depois da conclusão. Sem carteira a
- * profissional trabalharia sem ter como ser paga. Com provider fake não se aplica.
+ * Com provedor real, a profissional precisa de um destino para o repasse antes de
+ * trabalhar — chave Pix ou carteira Asaas —, senão ela faria o serviço sem ter como ser
+ * paga. Qual dos dois vale é decisão do provider; aqui só se pergunta se a exigência
+ * existe. Com provider fake não se aplica.
  */
-export function exigeCarteira(): boolean {
+export function exigeDestinoDeRepasse(): boolean {
   return env.PAYMENT_PROVIDER === "asaas";
 }

@@ -27,7 +27,7 @@ async function liberarUm(payoutId: string): Promise<Liberacao> {
       valor: true,
       professionalId: true,
       bookingId: true,
-      professional: { select: { repassePixChave: true, asaasWalletId: true } },
+      professional: { select: { repassePixChave: true, repassePixTipo: true, asaasWalletId: true } },
       booking: { select: { payment: { select: { status: true, criadoEm: true } } } },
     },
   });
@@ -48,16 +48,24 @@ async function liberarUm(payoutId: string): Promise<Liberacao> {
     };
   }
 
-  const resultado = await payments.liberarRepasse({
-    payoutId: p.id,
-    professionalId: p.professionalId,
-    valorCentavos: p.valor,
-    chavePix: p.professional.repassePixChave ?? undefined,
-    // Sem split o dinheiro fica na conta da plataforma até aqui, e a liberação é uma
-    // transferência de verdade — que precisa da carteira dela. Faltava passá-la: o
-    // caminho sem split nunca tinha sido exercitado e quebrava na primeira tentativa.
-    walletId: p.professional.asaasWalletId ?? undefined,
-  });
+  // Daqui sai dinheiro de verdade, e o provedor recusa por motivos que o admin precisa
+  // ler: chave Pix errada, saldo insuficiente, conta bloqueada. Sem este catch o erro
+  // subia como falha de server action e a tela não dizia nada.
+  let resultado;
+  try {
+    resultado = await payments.liberarRepasse({
+      payoutId: p.id,
+      professionalId: p.professionalId,
+      valorCentavos: p.valor,
+      chavePix: p.professional.repassePixChave ?? undefined,
+      tipoChavePix: p.professional.repassePixTipo ?? undefined,
+      // Carteira é o destino de reserva: só vale quando a profissional não tem chave Pix.
+      walletId: p.professional.asaasWalletId ?? undefined,
+    });
+  } catch (err) {
+    console.error("[repasse] provedor recusou", p.id, err);
+    return { ok: false, motivo: err instanceof Error ? err.message : "o provedor recusou a transferência" };
+  }
 
   const agora = new Date();
   await db.$transaction([

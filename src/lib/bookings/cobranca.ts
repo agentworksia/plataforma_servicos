@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { payments } from "@/lib/payments";
-import { exigeCarteira } from "@/lib/assinaturas";
+import { exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
 
 /** Horas que a cliente tem para pagar depois que a profissional aceita. */
@@ -10,8 +10,9 @@ export const HORAS_PARA_PAGAR = 12;
 /**
  * Cria a cobrança de um agendamento que acabou de ser aceito.
  *
- * A cobrança nasce aqui, e não no agendamento, porque o split precisa saber a carteira
- * de destino — e a profissional só é conhecida depois que alguém aceita a oferta.
+ * A cobrança nasce aqui, e não no agendamento, porque até alguém aceitar não se sabe se
+ * existe profissional para o horário — e cobrar antes disso deixaria a cliente paga
+ * esperando alguém aparecer.
  *
  * Idempotente: se já existe Payment para o booking, não cria outro. O aceite pode ser
  * reprocessado pelo admin sem gerar cobrança duplicada.
@@ -27,17 +28,17 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
       payment: { select: { id: true } },
       address: { select: { cidade: true } },
       client: { select: { tipo: true, cpf: true, cnpj: true, user: { select: { name: true, email: true } } } },
-      professional: { select: { asaasWalletId: true } },
+      professional: { select: { asaasWalletId: true, repassePixChave: true } },
     },
   });
   if (!booking) throw new Error("Agendamento não encontrado.");
   if (booking.payment) return;
 
-  const carteira = booking.professional?.asaasWalletId;
-  if (exigeCarteira() && !carteira) {
-    // A fila já filtra quem não tem carteira; chegar aqui sem ela é defeito. Cobrar
-    // assim mesmo deixaria a cliente paga e a profissional sem como receber.
-    throw new Error(`Profissional sem carteira Asaas no agendamento ${bookingId}.`);
+  const destino = booking.professional?.repassePixChave ?? booking.professional?.asaasWalletId;
+  if (exigeDestinoDeRepasse() && !destino) {
+    // A fila já filtra quem não tem destino de repasse; chegar aqui sem ele é defeito.
+    // Cobrar assim mesmo deixaria a cliente paga e a profissional sem como receber.
+    throw new Error(`Profissional sem destino de repasse no agendamento ${bookingId}.`);
   }
 
   const cobranca = await payments.criarCobranca({

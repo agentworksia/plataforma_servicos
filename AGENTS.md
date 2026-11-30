@@ -130,23 +130,32 @@ em claro no link e só o hash SHA-256 fica no banco, reaproveitando `Verificatio
 
 Regras de negócio que não são óbvias pelo código:
 
-- **A cobrança nasce no aceite, não no agendamento.** O split do Asaas precisa da carteira de
-  destino, e a profissional só é conhecida depois que alguém aceita a oferta. Fluxo: agendar →
+- **A cobrança nasce no aceite, não no agendamento.** Até alguém aceitar não se sabe se há
+  profissional para o horário, e cobrar antes deixaria a cliente paga esperando. Fluxo: agendar →
   fila → aceite → cobrança (`lib/bookings/cobranca.ts`) → webhook confirma → `AGENDADO`. Entre
   o aceite e o pagamento o serviço fica em `AGUARDANDO_PAGAMENTO`, com prazo de 12 h; vencido,
   a rota de cron devolve o horário à fila.
 - **Retenção, não split** (mudou em 30/11/2026 — antes era o contrário). A cobrança do serviço
   **não leva split**: o valor inteiro entra na conta da plataforma quando a cliente paga, e a
-  parte da profissional sai por **transferência** (`POST /transfers` para a `asaasWalletId`
-  dela) quando o admin libera o repasse, depois da conclusão. O motivo é ter caixa para
+  parte da profissional sai por **transferência** (`POST /transfers`) quando o admin libera o
+  repasse, depois da conclusão. O motivo é ter caixa para
   estornar: com split, o Asaas credita a profissional no ato do pagamento e não há campo para
   segurar, então um serviço não realizado deixava a plataforma devendo o estorno.
   Consequências que mordem se forem esquecidas:
   - **"Liberar repasse" agora move dinheiro de verdade.** Não é mais conciliação.
-  - `liberarRepasse` exige `walletId`. `payouts-actions` precisa continuar passando
-    `professional.asaasWalletId` — faltava, e o caminho sem split quebrava na primeira vez.
-  - `exigeCarteira()` vale para todo provider `asaas`, não só com split: sem carteira a
-    transferência não tem destino.
+  - **O repasse sai por Pix na chave do cadastro, não para a carteira Asaas** (desde
+    30/11/2026). `pixAddressKey` + `pixAddressKeyType`, e os nomes dos tipos não batem com os
+    nossos: `TELEFONE`→`PHONE`, `ALEATORIA`→`EVP` (`chavePixAsaas` traduz). A carteira ficou
+    como destino de reserva, para quem não tem chave. O motivo é a profissional: dinheiro na
+    subconta Asaas só sai de lá depois que ela ativa a conta pelo e-mail do Asaas **e** aprova
+    cadastro com documento e selfie — duas etapas fora da plataforma, que ninguém adivinha. Na
+    chave Pix cai no banco dela sem etapa nenhuma, e ela nunca precisa saber que o Asaas existe.
+  - **Transferência Pix pode voltar "em processamento".** Então o repasse só vira `PAGO` com
+    status `DONE`; antes disso fica `LIBERADO`, e o cron de cobranças confere depois
+    (`confirmarRepassesEmTransito`). `FAILED`/`CANCELLED` devolvem o repasse a `PENDENTE` —
+    o dinheiro não saiu, logo ainda é devido.
+  - `exigeDestinoDeRepasse()` (era `exigeCarteira`) vale para todo provider `asaas`: a fila
+    aceita **chave Pix ou carteira**, porque com qualquer um dos dois ela tem como receber.
   - `ASAAS_SPLIT` **foi removida**. Isto é regra de negócio, não configuração.
   - Cobranças criadas antes dessa data já têm split gravado no Asaas e vão creditar
     automaticamente — o modelo novo só vale para cobranças novas. Liberar o repasse de uma
@@ -182,7 +191,10 @@ Regras de negócio que não são óbvias pelo código:
   para entrar, e descobrir a mensalidade só depois da aprovação seria pegadinha.
   A comissão da plataforma é 15% (`Setting.TAXA_PLATAFORMA_PCT`), igual para todas.
 - **Subconta Asaas** é aberta na aprovação do cadastro, não no cadastro: não se cria conta em
-  nome de quem ainda pode ser reprovada. Sem `asaasWalletId` a profissional não entra na fila.
+  nome de quem ainda pode ser reprovada. Desde que o repasse passou a sair por Pix na chave
+  dela, a subconta deixou de ter uso no fluxo de dinheiro — ela só sobrou como destino de
+  reserva de quem não tem chave Pix. Se for para parar de abrir subconta, confira antes se o
+  Asaas cobra taxa de criação (painel: Configurações de Conta > Taxas).
 
 - **Ranking interno** (`lib/ranking`): 100 pontos divididos entre avaliação (50), serviços
   concluídos (20), ofertas aceitas (20) e ausência de cancelamento próprio (10). Define a ordem

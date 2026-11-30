@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { payments } from "@/lib/payments";
 import { criarCobrancaDoAceite, liberarAceitesNaoPagos } from "@/lib/bookings/cobranca";
 
 /** Quantas horas antes da data a ocorrência de uma série é cobrada. */
@@ -17,10 +18,11 @@ function autorizado(request: Request): boolean {
 }
 
 /**
- * Rotina periódica de cobrança. Faz duas coisas que não podem depender de alguém
+ * Rotina periódica de cobrança. Faz três coisas que não podem depender de alguém
  * estar com o site aberto:
  *   1. devolve à fila os aceites que a cliente não pagou no prazo;
- *   2. cobra a próxima ocorrência das séries, perto da data.
+ *   2. cobra a próxima ocorrência das séries, perto da data;
+ *   3. confirma os repasses que o banco ainda estava processando.
  *
  * Agendada em vercel.json. Protegida por CRON_SECRET: sem ele a rota recusa tudo,
  * senão qualquer pessoa dispara cobrança e refila serviço alheio.
@@ -57,5 +59,41 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ liberados, cobradas });
+  const repasses = await confirmarRepassesEmTransito();
+
+  return NextResponse.json({ liberados, cobradas, repasses });
+}
+
+/**
+ * Repasse por Pix pode voltar "em processamento" e liquidar minutos depois. Sem esta
+ * varredura ele ficaria eternamente como liberado na tela de ganhos, e a profissional
+ * veria dinheiro que já está na conta dela marcado como não recebido.
+ */
+async function confirmarRepassesEmTransito(): Promise<number> {
+  const emTransito = await db.payout.findMany({
+    where: { status: "LIBERADO", providerId: { not: null } },
+    select: { id: true, providerId: true },
+    take: 100,
+  });
+
+  let confirmados = 0;
+  for (const p of emTransito) {
+    if (!p.providerId) continue;
+    try {
+      const status = await payments.consultarRepasse(p.providerId);
+      if (status === "PAGO") {
+        await db.payout.update({ where: { id: p.id }, data: { status: "PAGO", pagoEm: new Date() } });
+        confirmados++;
+      } else if (status === "FALHOU") {
+        // Volta a pendente: o dinheiro não saiu, então o repasse ainda é devido.
+        await db.payout.update({
+          where: { id: p.id },
+          data: { status: "PENDENTE", provider: null, providerId: null, pagoEm: null },
+        });
+      }
+    } catch (err) {
+      console.error("[cron:cobrancas] não consegui conferir o repasse", p.id, err);
+    }
+  }
+  return confirmados;
 }

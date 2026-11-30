@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { cobrancaJaValendo, exigeCarteira } from "@/lib/assinaturas";
+import { cobrancaJaValendo, exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { getSetting } from "@/lib/settings";
 import { calcularPontuacao } from "@/lib/ranking/pontuacao";
 
@@ -47,8 +47,11 @@ export async function montarFilaDeOfertas(bookingId: string): Promise<string[]> 
       ...(exigirAssinatura
         ? { assinatura: { is: { status: "ATIVA", ativaAte: { gte: agora } } } }
         : {}),
-      // Sem carteira o split não tem destino: a cobrança seria recusada pelo Asaas.
-      ...(exigeCarteira() ? { asaasWalletId: { not: null } } : {}),
+      // Sem destino de repasse ela trabalharia sem ter como receber. Chave Pix basta —
+      // é por ela que o repasse sai; a carteira Asaas é só o caminho de reserva.
+      ...(exigeDestinoDeRepasse()
+        ? { OR: [{ repassePixChave: { not: null } }, { asaasWalletId: { not: null } }] }
+        : {}),
       id: { notIn: jaOfertados.length ? jaOfertados : ["__none__"] },
       tiposServico: { has: booking.tipoServico },
       areas: {

@@ -48,15 +48,55 @@ function digitos(v: string): string {
   return v.replace(/\D/g, "");
 }
 
+/**
+ * Traduz a chave Pix do cadastro para o par que o Asaas espera. Os nomes dos tipos não
+ * batem: o cadastro guarda TELEFONE e ALEATORIA, e o Asaas chama PHONE e EVP.
+ */
+function chavePixAsaas(tipo: string, chave: string): { pixAddressKey: string; pixAddressKeyType: string } | null {
+  const limpa = chave.trim();
+  switch (tipo) {
+    case "CPF":
+      return { pixAddressKey: digitos(limpa), pixAddressKeyType: "CPF" };
+    case "CNPJ":
+      return { pixAddressKey: digitos(limpa), pixAddressKeyType: "CNPJ" };
+    // Telefone vai só com dígitos, DDD incluído — com máscara o Asaas recusa a chave.
+    case "TELEFONE":
+      return { pixAddressKey: digitos(limpa), pixAddressKeyType: "PHONE" };
+    case "EMAIL":
+      return { pixAddressKey: limpa.toLowerCase(), pixAddressKeyType: "EMAIL" };
+    case "ALEATORIA":
+      return { pixAddressKey: limpa, pixAddressKeyType: "EVP" };
+    default:
+      return null;
+  }
+}
+
+/**
+ * O Pix sai da nossa conta na hora, mas a liquidação é do banco: a resposta pode voltar
+ * em processamento e virar DONE depois. Chamar isso de pago cedo mentiria para a
+ * profissional na tela de ganhos.
+ */
+function statusDaTransferencia(status: unknown): "PAGO" | "LIBERADO" | "FALHOU" {
+  switch (String(status)) {
+    case "DONE":
+      return "PAGO";
+    case "FAILED":
+    case "CANCELLED":
+      return "FALHOU";
+    default:
+      return "LIBERADO";
+  }
+}
+
 type Resposta = Record<string, unknown>;
 
 /**
  * Provider do Asaas.
  *
- * Modelo de dinheiro: a cobrança nasce na conta da plataforma e o `split` manda a parte
- * da profissional direto para a carteira dela. O split do Asaas liquida junto com o
- * pagamento — não existe campo para segurar. Em compensação, estornar a cobrança estorna
- * também o split, que é o que mantém o cancelamento funcionando para a cliente.
+ * Modelo de dinheiro: a cobrança nasce na conta da plataforma e o valor inteiro fica lá
+ * até o serviço ser concluído. A parte da profissional sai depois, por transferência —
+ * por Pix na chave dela quando há chave, senão para a carteira Asaas dela. Não há split:
+ * ele liquidava junto com o pagamento e não deixava caixa para estornar serviço não feito.
  *
  * O valor do split vai como `fixedValue`, e não percentual, de propósito: `percentualValue`
  * incide sobre o líquido (depois da taxa do Asaas) e o repasse não bateria com o valor que
@@ -179,14 +219,39 @@ export class AsaasPaymentProvider implements PaymentProvider {
   async liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado> {
     // Transferência de verdade: o dinheiro estava na conta da plataforma desde que a
     // cliente pagou, e é aqui — depois da conclusão — que ele vai para a profissional.
-    if (!input.walletId) {
-      throw new Error("Repasse exige a carteira Asaas da profissional.");
+    //
+    // Pix na chave dela primeiro, de propósito. Transferir para a carteira Asaas deixa o
+    // valor parado numa conta que ela só abre depois de ativar e aprovar cadastro no
+    // Asaas; na chave Pix o dinheiro cai no banco onde ela já recebe, sem etapa nenhuma.
+    const pix = input.chavePix && input.tipoChavePix ? chavePixAsaas(input.tipoChavePix, input.chavePix) : null;
+
+    const corpo = pix
+      ? {
+          value: reais(input.valorCentavos),
+          ...pix,
+          description: "Repasse de serviço concluído",
+          externalReference: input.payoutId,
+        }
+      : input.walletId
+        ? { value: reais(input.valorCentavos), walletId: input.walletId }
+        : null;
+
+    if (!corpo) {
+      throw new Error("Repasse exige a chave Pix ou a carteira Asaas da profissional.");
     }
-    const t = await this.chamar("/transfers", {
-      method: "POST",
-      body: JSON.stringify({ value: reais(input.valorCentavos), walletId: input.walletId }),
-    });
-    return { provider: this.nome, providerId: String(t.id), status: "PAGO" };
+
+    const t = await this.chamar("/transfers", { method: "POST", body: JSON.stringify(corpo) });
+    const status = pix ? statusDaTransferencia(t.status) : "PAGO";
+    if (status === "FALHOU") {
+      throw new Error(`Asaas recusou a transferência: ${String(t.failReason ?? t.status ?? "sem motivo")}`);
+    }
+    return { provider: this.nome, providerId: String(t.id), status };
+  }
+
+  async consultarRepasse(providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU"> {
+    const t = await this.chamar(`/transfers/${providerId}`, { method: "GET" });
+    const s = statusDaTransferencia(t.status);
+    return s === "LIBERADO" ? "PENDENTE" : s;
   }
 
   async criarSubconta(input: SubcontaInput): Promise<SubcontaCriada> {

@@ -44,6 +44,10 @@ export class FakePaymentProvider implements PaymentProvider {
     return { provider: this.nome, providerId, status: "PAGO" };
   }
 
+  async consultarRepasse(_providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU"> {
+    return "PAGO";
+  }
+
   async criarSubconta(input: SubcontaInput): Promise<SubcontaCriada> {
     const id = `fake_acc_${digitosSeguros(input.cpf)}`;
     console.info(`[payments:fake] subconta criada ${id}`);

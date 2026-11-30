@@ -1,33 +1,26 @@
 /**
- * O dinheiro do repasse cai numa conta Asaas aberta no nome dela, e para tirar de lá ela
- * precisa ativar essa conta e aprovar o cadastro no Asaas — duas etapas que não acontecem
- * dentro da nossa plataforma e que ninguém adivinha sozinha. Daí esta referência ficar na
- * tela onde ela vê o dinheiro, e não num e-mail que se perde.
+ * O repasse sai por Pix na chave do cadastro, direto para o banco dela. Antes ia para uma
+ * subconta Asaas, e tirar o dinheiro de lá exigia ativar a conta e aprovar cadastro no
+ * Asaas — duas etapas fora da nossa plataforma que ninguém adivinha sozinha. Esta
+ * referência ficou de pé mesmo depois de encurtar, porque a dúvida "quando eu recebo"
+ * aparece na tela onde ela vê o dinheiro.
  */
-export function ComoRecebo({ prazoDias, email }: { prazoDias: number; email?: string }) {
+export function ComoRecebo({ prazoDias, chavePix }: { prazoDias: number; chavePix?: string }) {
   const passos: { titulo: string; texto: string }[] = [
     {
       titulo: "Você conclui o serviço",
-      texto: `Ao marcar o serviço como concluído, o valor aparece aqui como "a receber". A liberação acontece ${prazoDias} ${prazoDias === 1 ? "dia" : "dias"} depois da conclusão, prazo que existe para resolver qualquer contestação da cliente.`,
+      texto: `Ao marcar o serviço como concluído, o valor aparece aqui como "a receber". A liberação acontece ${prazoDias} ${prazoDias === 1 ? "dia" : "dias"} depois, prazo que existe para resolver qualquer contestação da cliente.`,
     },
     {
-      titulo: "A plataforma transfere para a sua conta Asaas",
+      titulo: "A plataforma envia o Pix",
+      texto: chavePix
+        ? `O valor que a cliente pagou fica retido com a plataforma até aqui. Liberado o repasse, ele vai por Pix para a chave do seu cadastro (${chavePix}) — na conta do seu banco, sem você precisar entrar em outro site.`
+        : "O valor que a cliente pagou fica retido com a plataforma até aqui. Liberado o repasse, ele vai por Pix para a chave do seu cadastro — na conta do seu banco, sem você precisar entrar em outro site.",
+    },
+    {
+      titulo: "O dinheiro cai na sua conta",
       texto:
-        "O valor que a cliente pagou fica retido com a plataforma até aqui. Liberado o repasse, ele é transferido para a conta Asaas aberta no seu nome e no seu CPF quando o seu cadastro foi aprovado. Nesta lista o repasse passa a aparecer como pago.",
-    },
-    {
-      titulo: "Ative a sua conta Asaas — uma vez só",
-      texto: `O Asaas manda um e-mail de ativação${email ? ` para ${email}` : " para o e-mail do seu cadastro"}, e é nele que você cria a sua senha. Se não encontrar, use "esqueci minha senha" em asaas.com com esse mesmo e-mail — a conta já existe, não crie outra.`,
-    },
-    {
-      titulo: "Confirme os seus dados no Asaas — uma vez só",
-      texto:
-        "Dentro do Asaas você envia documento com foto e uma selfie, como em qualquer abertura de conta. Enquanto essa conferência não termina, o dinheiro fica guardado lá, mas a transferência para o banco não sai.",
-    },
-    {
-      titulo: "Transfira para a sua conta no banco",
-      texto:
-        "Com a conta ativa, você entra em asaas.com, vê o saldo e pede a transferência para uma conta bancária no seu nome. Por Pix costuma cair na hora; por TED, no mesmo dia ou no próximo dia útil. O Asaas desconta a tarifa de transferência dele — o valor está na tabela de tarifas da sua conta.",
+        "Pix costuma cair em minutos. Enquanto o banco processa, o repasse aparece como liberado nesta lista; quando o dinheiro chega, ele passa a pago.",
     },
   ];
 
@@ -35,8 +28,8 @@ export function ComoRecebo({ prazoDias, email }: { prazoDias: number; email?: st
     <section className="rounded-cartao border border-areia-200 p-5">
       <h2 className="titulo-secao text-lg text-marinho-900">Como o dinheiro chega até você</h2>
       <p className="mt-1 text-sm text-areia-600">
-        Depois que o valor entra na sua conta Asaas, ele é seu: a plataforma não autoriza nem segura nada
-        dali para a frente.
+        O repasse vai direto para a sua conta no banco. Você não precisa de conta em nenhum serviço de
+        pagamento para receber.
       </p>
 
       <ol className="mt-4 space-y-4">
@@ -57,8 +50,8 @@ export function ComoRecebo({ prazoDias, email }: { prazoDias: number; email?: st
       </ol>
 
       <p className="mt-5 rounded-botao bg-laranja-50 px-4 py-3 text-sm text-areia-800">
-        A conta Asaas é sua, não da plataforma. Se o e-mail de ativação não chegar, fale com a gente antes
-        de abrir uma conta nova — o seu dinheiro está na que já existe.
+        O Pix vai para a chave que está no seu cadastro, e ela precisa ser sua. Trocou de banco ou de
+        número? Avise a gente antes do próximo serviço, senão o repasse sai para a chave antiga.
       </p>
     </section>
   );
