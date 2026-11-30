@@ -14,7 +14,7 @@ import {
   type Duracao,
 } from "@/lib/pricing/tabela";
 import { formatBRLRedondo, formatDuracao, formatNota } from "@/lib/format";
-import { pracaPorNome } from "@/lib/regioes";
+import { pracaPorNome, CIDADES_PR, CIDADES_SC } from "@/lib/regioes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,6 +71,7 @@ export function AgendarForm({
   const [duracao, setDuracao] = useState<Duracao>((Number(v("duracaoMinutos")) as Duracao) || 240);
   const [data, setData] = useState<string>(v("data"));
   const [enderecoId, setEnderecoId] = useState<string>(enderecos[0]?.id ?? "novo");
+  const [cidadeNova, setCidadeNova] = useState<string>(v("cidade"));
   const [detalhes, setDetalhes] = useState<string>(v("detalhesPosObra"));
   const usarNovo = enderecoId === "novo";
 
@@ -78,9 +79,11 @@ export function AgendarForm({
   // Pós-obra não vende 8 h: se o cliente vinha com ela marcada, cai para a maior disponível.
   const duracaoEfetiva = disponiveis.includes(duracao) ? duracao : disponiveis[disponiveis.length - 1];
   // O resumo precisa bater com o que o servidor vai cobrar, e o servidor cobra pela
-  // praça do endereço: o litoral de SC é mais caro. Enquanto o endereço é novo e a
-  // cidade ainda não foi digitada, fica a tabela de Curitiba, com o aviso embaixo.
-  const cidadeEscolhida = usarNovo ? "" : (enderecos.find((en) => en.id === enderecoId)?.cidade ?? "");
+  // praça do endereço: o litoral de SC é mais caro. Enquanto a cidade do endereço novo
+  // não é escolhida, fica a tabela de Curitiba, com o aviso embaixo.
+  const cidadeEscolhida = usarNovo
+    ? cidadeNova
+    : (enderecos.find((en) => en.id === enderecoId)?.cidade ?? "");
   const praca = cidadeEscolhida ? pracaPorNome(cidadeEscolhida) : undefined;
   const multiplicadorRegiao = praca?.multiplicadorRegiao ?? 1;
   // A data entra no cálculo porque o passeio custa mais no fim de semana. O servidor
@@ -303,7 +306,32 @@ export function AgendarForm({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="cidade">Cidade</Label>
-                <Input id="cidade" name="cidade" defaultValue={v("cidade")} placeholder="Curitiba" />
+                {/* Lista, e não campo livre: digitado à mão vinha "Araucaria" sem acento e o
+                    agendamento era recusado como fora da área. Aqui também é onde a cliente
+                    vê que a cidade dela é atendida. */}
+                <select
+                  id="cidade"
+                  name="cidade"
+                  value={cidadeNova}
+                  onChange={(ev) => setCidadeNova(ev.target.value)}
+                  className={campoSelect}
+                >
+                  <option value="">Selecione a cidade</option>
+                  <optgroup label="Curitiba e Região Metropolitana">
+                    {CIDADES_PR.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Litoral de Santa Catarina">
+                    {CIDADES_SC.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="logradouro">Rua</Label>

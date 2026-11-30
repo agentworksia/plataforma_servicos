@@ -93,6 +93,12 @@ public/fotos/            fotos dos serviços (Unsplash, licença livre)
   dá o resto à taxa, porque é o repasse que vai no split do Asaas; `taxa + repasse == total`
   sempre. Mudar o percentual não mexe em serviço já agendado: `Booking` guarda os dois valores
   em centavos no momento do agendamento, e a cobrança lê de lá.
+- **Cidade se compara sem acento**, por `chaveCidade` (`lib/regioes.ts`). O `mode: "insensitive"`
+  do Postgres casa "CURITIBA" com "Curitiba", mas não "Araucaria" com "Araucária" — e endereço
+  antigo foi digitado à mão. Quem resolve a área é `areasAtivasDaCidade`/`resolverServiceArea`
+  (`lib/areas.ts`), e a fila de ofertas filtra pelos **ids** que ela devolve, não pelo nome: com
+  o nome na query, um serviço válido nascia e a fila saía vazia. Por isso a cidade do endereço
+  novo em `/agendar` é uma **lista**, não campo livre.
 - Validação de entrada **sempre no backend** (server action / route handler), mesmo com validação no client.
 - Sem escopo extra sem alinhar: telas de feature ainda não construídas mostram estado vazio explicando o que falta.
 

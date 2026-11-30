@@ -54,9 +54,22 @@ export const CIDADES_SC = PRACAS.filter((p) => p.uf === "SC").map((p) => p.nome)
 
 export const UF_PADRAO = "PR";
 
+/**
+ * Chave de comparação de nome de cidade: sem acento, sem caixa e sem espaço sobrando.
+ * Endereço antigo foi digitado à mão, então "Araucaria" precisa casar com "Araucária" —
+ * comparando só a caixa, o agendamento era recusado como fora da área atendida.
+ */
+export function chaveCidade(cidade: string): string {
+  return cidade
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .trim()
+    .toLowerCase();
+}
+
 export function pracaPorNome(cidade: string): Praca | undefined {
-  const alvo = cidade.trim().toLocaleLowerCase("pt-BR");
-  return PRACAS.find((p) => p.nome.toLocaleLowerCase("pt-BR") === alvo);
+  const alvo = chaveCidade(cidade);
+  return PRACAS.find((p) => chaveCidade(p.nome) === alvo);
 }
 
 // Faixas de CEP (prefixo de 5 dígitos). Checagem grosseira, só pra captar lead cedo —

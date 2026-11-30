@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { areasAtivasDaCidade } from "@/lib/areas";
 import { cobrancaJaValendo, exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { getSetting } from "@/lib/settings";
 import { calcularPontuacao } from "@/lib/ranking/pontuacao";
@@ -41,6 +42,11 @@ export async function montarFilaDeOfertas(bookingId: string): Promise<string[]> 
   const exigirAssinatura = await cobrancaJaValendo();
   const agora = new Date();
 
+  // Resolvido aqui, e não no `where`, porque o nome da cidade do endereço pode estar sem
+  // acento: casar por string dentro da query deixaria a fila vazia num serviço válido.
+  const areasDaCidade = (await areasAtivasDaCidade(booking.address.cidade)).map((a) => a.id);
+  if (areasDaCidade.length === 0) return [];
+
   const candidatos = await db.professionalProfile.findMany({
     where: {
       status: "APROVADA",
@@ -54,11 +60,7 @@ export async function montarFilaDeOfertas(bookingId: string): Promise<string[]> 
         : {}),
       id: { notIn: jaOfertados.length ? jaOfertados : ["__none__"] },
       tiposServico: { has: booking.tipoServico },
-      areas: {
-        some: {
-          serviceArea: { ativo: true, cidade: { equals: booking.address.cidade, mode: "insensitive" } },
-        },
-      },
+      areas: { some: { serviceAreaId: { in: areasDaCidade } } },
       disponibilidade: { some: { diaSemana, inicioMin: { lte: inicio }, fimMin: { gte: fim } } },
       excecoes: { none: { data: booking.data, tipo: "BLOQUEIO" } },
     },
