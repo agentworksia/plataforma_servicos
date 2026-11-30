@@ -117,3 +117,42 @@ export async function liberarElegiveis(_prev: PayoutState, _formData: FormData):
         : `${n} repasse(s) liberado(s).`,
   };
 }
+
+/**
+ * Dá baixa num repasse sem mover dinheiro.
+ *
+ * Existe para o caso em que a profissional já recebeu por fora do fluxo atual: as
+ * cobranças anteriores a `INICIO_DA_RETENCAO`, que saíram com split e creditaram a
+ * profissional no ato do pagamento, e qualquer Pix que o admin faça na mão. Sem isto
+ * o repasse ficaria pendente para sempre, convidando um segundo pagamento.
+ */
+export async function darBaixaManual(_prev: PayoutState, formData: FormData): Promise<PayoutState> {
+  const admin = await requireRole("ADMIN");
+  const payoutId = String(formData.get("payoutId") ?? "");
+  const motivo = String(formData.get("motivo") ?? "").trim();
+  if (!payoutId) return { erro: "Repasse inválido." };
+
+  const p = await db.payout.findUnique({
+    where: { id: payoutId },
+    select: { id: true, status: true, bookingId: true },
+  });
+  if (!p) return { erro: "Repasse não encontrado." };
+  if (p.status === "PAGO") return { erro: "Este repasse já está pago." };
+
+  const agora = new Date();
+  await db.$transaction([
+    db.payout.update({
+      where: { id: p.id },
+      data: {
+        status: "PAGO",
+        provider: "manual",
+        pagoEm: agora,
+        observacao: `Baixa manual por ${admin.email ?? admin.id} em ${agora.toISOString()}${motivo ? ` — ${motivo}` : ""}`,
+      },
+    }),
+    db.payment.updateMany({ where: { bookingId: p.bookingId }, data: { status: "LIBERADO" } }),
+  ]);
+
+  revalidatePath("/admin/repasses");
+  return { ok: "Repasse baixado sem transferência." };
+}

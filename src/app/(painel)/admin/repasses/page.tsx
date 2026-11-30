@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatData, formatDiaLocal, formatBRL } from "@/lib/format";
 import { STATUS_PAYOUT } from "@/lib/bookings/display";
-import { liberarElegiveis, liberarRepasse } from "@/lib/admin/payouts-actions";
+import { darBaixaManual, liberarElegiveis, liberarRepasse } from "@/lib/admin/payouts-actions";
 import { ActionForm } from "@/components/action-form";
 import { EmptyState } from "@/components/ui/empty-state";
 
@@ -59,9 +59,23 @@ export default async function AdminRepassesPage() {
                 <div className="flex items-center gap-3">
                   <span className="text-areia-400">{STATUS_PAYOUT[p.status]}</span>
                   {p.status === "PENDENTE" && (
-                    <ActionForm action={liberarRepasse} submitLabel="Liberar" size="sm" className="space-y-0">
-                      <input type="hidden" name="payoutId" value={p.id} />
-                    </ActionForm>
+                    <>
+                      <ActionForm action={liberarRepasse} submitLabel="Liberar" size="sm" className="space-y-0">
+                        <input type="hidden" name="payoutId" value={p.id} />
+                      </ActionForm>
+                      {/* Para quem já recebeu por fora: baixa o repasse sem mandar dinheiro. */}
+                      <ActionForm
+                        action={darBaixaManual}
+                        submitLabel="Dar baixa"
+                        variant="ghost"
+                        size="sm"
+                        className="space-y-0"
+                        confirm={`Dar baixa em ${formatBRL(p.valor)} para ${p.professional.user.name} SEM transferir dinheiro? Use só se ela já recebeu por fora.`}
+                      >
+                        <input type="hidden" name="payoutId" value={p.id} />
+                        <input type="hidden" name="motivo" value="recebido fora do fluxo da plataforma" />
+                      </ActionForm>
+                    </>
                   )}
                 </div>
               </li>
