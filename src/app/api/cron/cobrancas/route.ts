@@ -33,10 +33,13 @@ export async function GET(request: Request) {
   const liberados = await liberarAceitesNaoPagos();
 
   const limite = new Date(Date.now() + ANTECEDENCIA_HORAS * 3600_000);
+  // Ocorrência de série já tem profissional reservada, mas fica em AGUARDANDO_PAGAMENTO
+  // até ser cobrada — `AGENDADO` só depois que a cliente paga.
   const aCobrar = await db.booking.findMany({
     where: {
-      status: "AGENDADO",
+      status: "AGUARDANDO_PAGAMENTO",
       seriesId: { not: null },
+      professionalId: { not: null },
       payment: { is: null },
       data: { lte: limite, gte: new Date() },
     },

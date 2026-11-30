@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
+import { FUSO } from "@/lib/format";
+import type { PaymentStatus } from "@/generated/prisma/enums";
 
 export type ServicoState = { erro?: string } | undefined;
 
@@ -14,13 +16,33 @@ async function perfilId(): Promise<string> {
   return p.id;
 }
 
+/** Dia do serviço em Brasília, comparado com hoje. `Booking.data` é date-only em UTC. */
+function diaDoServicoJaChegou(data: Date): boolean {
+  const emSP = new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date());
+  const doServico = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC" }).format(data);
+  return emSP >= doServico;
+}
+
+const PAGO: PaymentStatus[] = ["PAGO_RETIDO", "LIBERADO"];
+
 export async function iniciarServico(_prev: ServicoState, formData: FormData): Promise<ServicoState> {
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return { erro: "Serviço inválido." };
   const professionalId = await perfilId();
 
-  const b = await db.booking.findFirst({ where: { id: bookingId, professionalId }, select: { status: true } });
+  const b = await db.booking.findFirst({
+    where: { id: bookingId, professionalId },
+    select: { status: true, data: true, payment: { select: { status: true } } },
+  });
   if (!b || b.status !== "AGENDADO") return { erro: "Só dá para iniciar um serviço agendado." };
+  // Segunda trava, além do status: AGENDADO só nasce de cobrança paga, mas um ajuste
+  // manual no banco não deve bastar para mandar alguém trabalhar de graça.
+  if (!b.payment || !PAGO.includes(b.payment.status)) {
+    return { erro: "O pagamento desta cliente ainda não foi confirmado. Não vá ao local." };
+  }
+  if (!diaDoServicoJaChegou(b.data)) {
+    return { erro: "Este serviço é para outro dia. Dá para iniciar a partir da data marcada." };
+  }
 
   await db.booking.update({ where: { id: bookingId }, data: { status: "EM_ANDAMENTO" } });
   revalidatePath(`/profissional/servicos/${bookingId}`);
@@ -35,10 +57,24 @@ export async function concluirServico(_prev: ServicoState, formData: FormData): 
 
   const b = await db.booking.findFirst({
     where: { id: bookingId, professionalId },
-    select: { status: true, repasseProfissional: true, payout: { select: { id: true } } },
+    select: {
+      status: true,
+      data: true,
+      repasseProfissional: true,
+      payout: { select: { id: true } },
+      payment: { select: { status: true } },
+    },
   });
   if (!b || (b.status !== "EM_ANDAMENTO" && b.status !== "AGENDADO")) {
     return { erro: "Este serviço não pode ser concluído agora." };
+  }
+  if (!b.payment || !PAGO.includes(b.payment.status)) {
+    return { erro: "O pagamento desta cliente ainda não foi confirmado." };
+  }
+  // Concluir gera o repasse. Sem esta trava dava para fechar hoje um serviço marcado
+  // para daqui a duas semanas e pôr o valor na fila de pagamento.
+  if (!diaDoServicoJaChegou(b.data)) {
+    return { erro: "Este serviço é para outro dia e ainda não pode ser concluído." };
   }
 
   const agora = new Date();

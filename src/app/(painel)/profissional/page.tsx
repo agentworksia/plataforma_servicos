@@ -64,7 +64,14 @@ export default async function ProfissionalPage() {
           },
         }),
         db.booking.findMany({
-          where: { professionalId: perfil.id, status: { in: ["AGENDADO", "EM_ANDAMENTO"] }, data: { gte: hoje } },
+          // AGUARDANDO_PAGAMENTO entra na lista de propósito: numa série a data já é
+          // dela, mas a cliente ainda não pagou. Some da lista seria pior — ela
+          // acharia que a série evaporou.
+          where: {
+            professionalId: perfil.id,
+            status: { in: ["AGENDADO", "EM_ANDAMENTO", "AGUARDANDO_PAGAMENTO"] },
+            data: { gte: hoje },
+          },
           orderBy: { data: "asc" },
           select: {
             id: true,
@@ -145,6 +152,12 @@ export default async function ProfissionalPage() {
                   <span>
                     <strong>{formatData(b.data)}</strong> · {minutosParaHora(b.inicioMin)} · {formatDuracao(b.duracaoMinutos)} —{" "}
                     {LABEL_SERVICO[b.tipoServico] ?? b.tipoServico}, {b.address.bairro}
+                    {b.status === "AGUARDANDO_PAGAMENTO" && (
+                      <span className="mt-0.5 block text-xs text-laranja-700">
+                        Reservado para você — aguardando o pagamento da cliente. Não vá ao local
+                        antes da confirmação.
+                      </span>
+                    )}
                   </span>
                   <span className="text-marinho-700">abrir</span>
                 </Link>

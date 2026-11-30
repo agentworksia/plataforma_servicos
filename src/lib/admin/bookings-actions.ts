@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { atribuirProximaDaFila } from "@/lib/matching";
+import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
 
 export type AdminBookingState = { erro?: string; ok?: string } | undefined;
 
@@ -30,9 +31,21 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
   if (!prof) return { erro: "Profissional inválida ou não aprovada." };
 
   await db.$transaction([
-    db.booking.update({ where: { id: bookingId }, data: { professionalId, status: "AGENDADO" } }),
+    db.booking.update({ where: { id: bookingId }, data: { professionalId } }),
     db.bookingOffer.updateMany({ where: { bookingId, status: "PENDENTE" }, data: { status: "EXPIRADA", respondidoEm: new Date() } }),
   ]);
+
+  // Atribuir à mão passava direto para AGENDADO e não cobrava nada: a profissional via
+  // o serviço confirmado no painel e ia à casa da cliente sem que existisse cobrança.
+  // Quem define o status agora é a cobrança, igual ao aceite pelo painel dela.
+  try {
+    await criarCobrancaDoAceite(bookingId);
+  } catch (err) {
+    console.error("[admin] atribuição sem cobrança", err);
+    await db.booking.update({ where: { id: bookingId }, data: { professionalId: null } });
+    return { erro: "Não consegui gerar a cobrança deste serviço. A atribuição foi desfeita." };
+  }
+
   revalidatePath("/admin/agendamentos");
-  return { ok: "Serviço atribuído." };
+  return { ok: "Serviço atribuído. A cobrança foi enviada à cliente." };
 }

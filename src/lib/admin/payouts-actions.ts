@@ -17,9 +17,17 @@ async function liberarUm(payoutId: string) {
       professionalId: true,
       bookingId: true,
       professional: { select: { repassePixChave: true } },
+      booking: { select: { payment: { select: { status: true } } } },
     },
   });
   if (!p || p.status !== "PENDENTE") return false;
+
+  // Sem esta checagem a plataforma pagava do próprio bolso: "liberar elegíveis" olhava
+  // só se o serviço estava concluído, e um serviço podia chegar a concluído sem cobrança.
+  const pagamento = p.booking.payment;
+  if (!pagamento || (pagamento.status !== "PAGO_RETIDO" && pagamento.status !== "LIBERADO")) {
+    return false;
+  }
 
   const resultado = await payments.liberarRepasse({
     payoutId: p.id,
@@ -51,7 +59,9 @@ export async function liberarRepasse(_prev: PayoutState, formData: FormData): Pr
   if (!payoutId) return { erro: "Repasse inválido." };
   const ok = await liberarUm(payoutId);
   revalidatePath("/admin/repasses");
-  return ok ? { ok: "Repasse liberado." } : { erro: "Este repasse não está pendente." };
+  return ok
+    ? { ok: "Repasse liberado." }
+    : { erro: "Repasse não liberado: ou não está pendente, ou a cliente não pagou este serviço." };
 }
 
 export async function liberarElegiveis(_prev: PayoutState, _formData: FormData): Promise<PayoutState> {

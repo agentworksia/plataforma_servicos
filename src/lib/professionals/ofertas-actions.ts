@@ -46,7 +46,13 @@ async function aceitarSerie(seriesId: string, professionalId: string) {
     if (conflita) {
       await atribuirProximaDaFila(oc.id);
     } else {
-      await db.booking.update({ where: { id: oc.id }, data: { professionalId, status: "AGENDADO" } });
+      // Reservada para ela, mas NÃO confirmada: `AGENDADO` significa pago, e estas
+      // ocorrências só são cobradas perto da data. Marcá-las como agendadas mandava a
+      // profissional para a casa da cliente antes de existir cobrança.
+      await db.booking.update({
+        where: { id: oc.id },
+        data: { professionalId, status: "AGUARDANDO_PAGAMENTO" },
+      });
       agenda.push({ data: oc.data, inicioMin: oc.inicioMin, duracaoMinutos: oc.duracaoMinutos });
       aceitas.push(oc.id);
     }
@@ -55,11 +61,7 @@ async function aceitarSerie(seriesId: string, professionalId: string) {
   // Numa série só a próxima ocorrência é cobrada agora. As seguintes são cobradas pela
   // rota de cron, perto da data — ninguém paga doze faxinas de uma vez.
   const primeira = aceitas[0];
-  if (primeira) {
-    await criarCobrancaDoAceite(primeira).catch((err) =>
-      console.error("[oferta] cobrança da série falhou", err),
-    );
-  }
+  if (primeira) await criarCobrancaDoAceite(primeira);
 }
 
 export async function aceitarOferta(_prev: OfertaState, formData: FormData): Promise<OfertaState> {
@@ -90,7 +92,14 @@ export async function aceitarOferta(_prev: OfertaState, formData: FormData): Pro
 
   if (oferta.abrangeSerie && oferta.booking.seriesId) {
     await db.bookingOffer.update({ where: { id: oferta.id }, data: { status: "ACEITA", respondidoEm: new Date() } });
-    await aceitarSerie(oferta.booking.seriesId, professionalId);
+    try {
+      await aceitarSerie(oferta.booking.seriesId, professionalId);
+    } catch (err) {
+      // Antes o erro só ia para o log: a série ficava aceita e sem cobrança, e ninguém
+      // ficava sabendo até alguém reparar que o dinheiro não entrou.
+      console.error("[oferta] aceite de série sem cobrança", err);
+      return { erro: "Não consegui gerar a cobrança desta série. Tente de novo em instantes." };
+    }
   } else {
     await db.$transaction([
       db.bookingOffer.update({ where: { id: oferta.id }, data: { status: "ACEITA", respondidoEm: new Date() } }),
