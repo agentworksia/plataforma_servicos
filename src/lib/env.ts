@@ -48,18 +48,9 @@ const serverSchema = z.object({
     }),
   /** Token que o Asaas devolve no header asaas-access-token. Mínimo de 32 conferido no uso. */
   ASAAS_WEBHOOK_TOKEN: z.string().optional(),
-  /**
-   * Split liga o repasse automático para a carteira da profissional. Desligado, o valor
-   * inteiro fica na conta da plataforma e o repasse sai por transferência na conclusão.
-   */
-  ASAAS_SPLIT: z
-    .enum(["on", "off"])
-    .default("on")
-    .catch((ctx) => {
-      console.error("ASAAS_SPLIT inválido; usando 'on'.", ctx.error.issues);
-      return "on";
-    })
-    .transform((v) => v === "on"),
+  // ASAAS_SPLIT saiu: reter e transferir depois da conclusão virou regra de negócio, não
+  // configuração. Com split o Asaas credita a profissional no ato do pagamento, e aí não
+  // sobra caixa para estornar a cliente quando o serviço não acontece.
 
   /** Protege /api/cron/*. A Vercel manda no header Authorization: Bearer <valor>. */
   CRON_SECRET: z.string().optional(),

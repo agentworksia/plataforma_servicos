@@ -173,9 +173,10 @@ export async function registrarMensalidadeAtrasada(assinaturaProviderId: string)
 }
 
 /**
- * Carteira Asaas é obrigatória para receber quando o split está ligado: sem ela o
- * dinheiro não tem para onde ir. Com provider fake a exigência não se aplica.
+ * Carteira Asaas é obrigatória para receber, com ou sem split: com split ela é o destino
+ * da divisão; sem split, é o destino da transferência depois da conclusão. Sem carteira a
+ * profissional trabalharia sem ter como ser paga. Com provider fake não se aplica.
  */
 export function exigeCarteira(): boolean {
-  return env.PAYMENT_PROVIDER === "asaas" && env.ASAAS_SPLIT;
+  return env.PAYMENT_PROVIDER === "asaas";
 }

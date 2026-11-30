@@ -16,7 +16,7 @@ async function liberarUm(payoutId: string) {
       valor: true,
       professionalId: true,
       bookingId: true,
-      professional: { select: { repassePixChave: true } },
+      professional: { select: { repassePixChave: true, asaasWalletId: true } },
       booking: { select: { payment: { select: { status: true } } } },
     },
   });
@@ -34,6 +34,10 @@ async function liberarUm(payoutId: string) {
     professionalId: p.professionalId,
     valorCentavos: p.valor,
     chavePix: p.professional.repassePixChave ?? undefined,
+    // Sem split o dinheiro fica na conta da plataforma até aqui, e a liberação é uma
+    // transferência de verdade — que precisa da carteira dela. Faltava passá-la: o
+    // caminho sem split nunca tinha sido exercitado e quebrava na primeira tentativa.
+    walletId: p.professional.asaasWalletId ?? undefined,
   });
 
   const agora = new Date();

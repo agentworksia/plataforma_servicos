@@ -135,12 +135,21 @@ Regras de negócio que não são óbvias pelo código:
   fila → aceite → cobrança (`lib/bookings/cobranca.ts`) → webhook confirma → `AGENDADO`. Entre
   o aceite e o pagamento o serviço fica em `AGUARDANDO_PAGAMENTO`, com prazo de 12 h; vencido,
   a rota de cron devolve o horário à fila.
-- **Split, não retenção.** O Asaas credita a parte da profissional junto com o pagamento e não
-  tem campo para segurar. O que protege a cliente é o estorno, que o Asaas reverte também no
-  split. Por isso nenhum texto do site promete retenção — se for reescrever, não reintroduza.
-  Consequência prática: com `ASAAS_SPLIT=on`, **"liberar repasse" não move dinheiro** —
-  `liberarRepasse` devolve `jaCreditadoPeloSplit` e o `Payout` existe só para conciliação.
-  Quem paga a profissional é o pagamento da cliente, não o clique do admin.
+- **Retenção, não split** (mudou em 30/11/2026 — antes era o contrário). A cobrança do serviço
+  **não leva split**: o valor inteiro entra na conta da plataforma quando a cliente paga, e a
+  parte da profissional sai por **transferência** (`POST /transfers` para a `asaasWalletId`
+  dela) quando o admin libera o repasse, depois da conclusão. O motivo é ter caixa para
+  estornar: com split, o Asaas credita a profissional no ato do pagamento e não há campo para
+  segurar, então um serviço não realizado deixava a plataforma devendo o estorno.
+  Consequências que mordem se forem esquecidas:
+  - **"Liberar repasse" agora move dinheiro de verdade.** Não é mais conciliação.
+  - `liberarRepasse` exige `walletId`. `payouts-actions` precisa continuar passando
+    `professional.asaasWalletId` — faltava, e o caminho sem split quebrava na primeira vez.
+  - `exigeCarteira()` vale para todo provider `asaas`, não só com split: sem carteira a
+    transferência não tem destino.
+  - `ASAAS_SPLIT` **foi removida**. Isto é regra de negócio, não configuração.
+  - Cobranças criadas antes dessa data já têm split gravado no Asaas e vão creditar
+    automaticamente — o modelo novo só vale para cobranças novas.
 - **A chave do Asaas começa com `$`, e isso quebra arquivos `.env`.** O carregador do Next
   expande `$algo` como referência a outra variável, então a chave chega vazia e o erro é
   "PAYMENT_PROVIDER=asaas exige ASAAS_API_KEY" com o arquivo preenchido. Escapar com `\$` e

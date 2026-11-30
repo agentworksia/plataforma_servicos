@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 
 /**
@@ -12,11 +11,6 @@ import { Menu, X } from "lucide-react";
  */
 export function MenuMobile({ links }: { links: { href: string; label: string }[] }) {
   const [aberto, setAberto] = useState(false);
-  const caminho = usePathname();
-
-  // Navegar fecha o painel: o link para "/#precos" não troca de rota, então sem isso
-  // o menu ficaria aberto por cima da seção para onde ele acabou de rolar.
-  useEffect(() => setAberto(false), [caminho]);
 
   useEffect(() => {
     if (!aberto) return;

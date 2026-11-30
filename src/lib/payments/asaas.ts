@@ -135,10 +135,8 @@ export class AsaasPaymentProvider implements PaymentProvider {
       externalReference: input.bookingId,
     };
 
-    if (env.ASAAS_SPLIT && input.split?.length) {
-      corpo.split = input.split.map((s) => ({ walletId: s.walletId, fixedValue: reais(s.valorCentavos) }));
-    }
-
+    // `input.split` é ignorado de propósito. A plataforma retém o valor inteiro e paga a
+    // profissional por transferência depois da conclusão — ver liberarRepasse.
     const cobranca = await this.chamar("/payments", { method: "POST", body: JSON.stringify(corpo) });
     const providerId = String(cobranca.id);
 
@@ -179,19 +177,10 @@ export class AsaasPaymentProvider implements PaymentProvider {
   }
 
   async liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado> {
-    // Com split ligado o dinheiro já caiu na carteira dela quando o cliente pagou.
-    // Não há transferência a fazer; o registro de repasse serve só para conciliação.
-    if (env.ASAAS_SPLIT) {
-      return {
-        provider: this.nome,
-        providerId: `split:${input.payoutId}`,
-        status: "PAGO",
-        jaCreditadoPeloSplit: true,
-      };
-    }
-
+    // Transferência de verdade: o dinheiro estava na conta da plataforma desde que a
+    // cliente pagou, e é aqui — depois da conclusão — que ele vai para a profissional.
     if (!input.walletId) {
-      throw new Error("Repasse sem split exige a carteira Asaas da profissional.");
+      throw new Error("Repasse exige a carteira Asaas da profissional.");
     }
     const t = await this.chamar("/transfers", {
       method: "POST",

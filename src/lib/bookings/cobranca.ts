@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
 import { payments } from "@/lib/payments";
+import { exigeCarteira } from "@/lib/assinaturas";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
 
 /** Horas que a cliente tem para pagar depois que a profissional aceita. */
@@ -34,10 +34,9 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
   if (booking.payment) return;
 
   const carteira = booking.professional?.asaasWalletId;
-  const usarSplit = env.PAYMENT_PROVIDER === "asaas" && env.ASAAS_SPLIT;
-  if (usarSplit && !carteira) {
-    // A fila já filtra quem não tem carteira; chegar aqui sem ela é defeito, e cobrar
-    // sem split esconderia o defeito atrás de um repasse manual silencioso.
+  if (exigeCarteira() && !carteira) {
+    // A fila já filtra quem não tem carteira; chegar aqui sem ela é defeito. Cobrar
+    // assim mesmo deixaria a cliente paga e a profissional sem como receber.
     throw new Error(`Profissional sem carteira Asaas no agendamento ${bookingId}.`);
   }
 
@@ -51,7 +50,10 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
       email: booking.client.user.email,
       documento: (booking.client.tipo === "PJ" ? booking.client.cnpj : booking.client.cpf) ?? undefined,
     },
-    split: carteira ? [{ walletId: carteira, valorCentavos: booking.repasseProfissional }] : undefined,
+    // Sem split de propósito: o valor inteiro entra na conta da plataforma e só sai
+    // para a profissional depois que o serviço é concluído. É isso que garante dinheiro
+    // em caixa para estornar a cliente quando o serviço não acontece — com split, o
+    // Asaas credita a parte dela no ato do pagamento e não há como segurar.
   });
 
   const expiraEm = new Date(Date.now() + HORAS_PARA_PAGAR * 3600_000);
