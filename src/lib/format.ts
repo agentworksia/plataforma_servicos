@@ -76,6 +76,32 @@ export function dataDeInput(iso: string): Date {
   return new Date(`${iso}T12:00:00.000Z`);
 }
 
+/**
+ * Hoje em Brasília, no mesmo formato date-only do banco (meio-dia UTC).
+ *
+ * Comparar `Booking.data` com a meia-noite UTC de agora erra duas vezes por dia: às 21 h
+ * de Brasília o servidor já está no dia seguinte em UTC, e o serviço de hoje cai fora de
+ * `data >= hoje` — desaparece da tela da profissional justamente na hora em que ela
+ * terminou de trabalhar.
+ */
+export function hojeEmBrasilia(): Date {
+  return dataDeInput(new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date()));
+}
+
+/** Minutos desde 00:00 agora, no horário de Brasília. */
+export function minutosAgoraEmBrasilia(): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", {
+    timeZone: FUSO,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(new Date())
+    .split(":")
+    .map(Number);
+  return h * 60 + m;
+}
+
 /** Duração em minutos -> "30 min", "1 h", "4 h", "1 h 30 min". */
 export function formatDuracao(minutos: number): string {
   if (minutos < 60) return `${minutos} min`;

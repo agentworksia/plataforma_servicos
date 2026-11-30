@@ -2,9 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
-import { formatDuracao, formatData, formatBRL, minutosParaHora } from "@/lib/format";
+import {
+  formatDuracao,
+  formatData,
+  formatBRL,
+  hojeEmBrasilia,
+  minutosAgoraEmBrasilia,
+  minutosParaHora,
+} from "@/lib/format";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
 import { aceitarOferta, recusarOferta } from "@/lib/professionals/ofertas-actions";
+import { concluirServico } from "@/lib/professionals/servico-actions";
 import { ActionForm } from "@/components/action-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ProfessionalStatus } from "@/generated/prisma/enums";
@@ -38,10 +46,10 @@ export default async function ProfissionalPage() {
   });
   const aviso = perfil ? AVISO[perfil.status] : null;
 
-  const hoje = new Date();
-  hoje.setUTCHours(0, 0, 0, 0);
+  const hoje = hojeEmBrasilia();
+  const agoraMin = minutosAgoraEmBrasilia();
 
-  const [ofertas, proximos] = perfil
+  const [ofertas, proximos, aConfirmar] = perfil
     ? await Promise.all([
         db.bookingOffer.findMany({
           where: { professionalId: perfil.id, status: "PENDENTE", expiraEm: { gt: new Date() } },
@@ -83,8 +91,38 @@ export default async function ProfissionalPage() {
             address: { select: { bairro: true, cidade: true } },
           },
         }),
+        // Serviço cuja data já passou e que ninguém marcou como concluído. Antes ele
+        // simplesmente saía da lista de "próximos" e não havia mais nenhuma tela que o
+        // alcançasse: a profissional trabalhava e não tinha onde dizer que terminou.
+        db.booking.findMany({
+          where: {
+            professionalId: perfil.id,
+            status: { in: ["AGENDADO", "EM_ANDAMENTO"] },
+            data: { lt: hoje },
+          },
+          orderBy: { data: "desc" },
+          select: {
+            id: true,
+            tipoServico: true,
+            data: true,
+            inicioMin: true,
+            duracaoMinutos: true,
+            status: true,
+            address: { select: { bairro: true, cidade: true } },
+          },
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
+
+  // O botão de concluir só aparece depois da hora de término combinada: antes disso ela
+  // ainda está no serviço, e um toque sem querer fecharia um serviço em andamento.
+  const jaTerminou = (b: { data: Date; inicioMin: number; duracaoMinutos: number }): boolean => {
+    const dia = b.data.toISOString().slice(0, 10);
+    const hojeIso = hoje.toISOString().slice(0, 10);
+    if (dia < hojeIso) return true;
+    if (dia > hojeIso) return false;
+    return agoraMin >= b.inicioMin + b.duracaoMinutos;
+  };
 
   return (
     <section className="space-y-8">
@@ -140,6 +178,47 @@ export default async function ProfissionalPage() {
         )}
       </div>
 
+      {aConfirmar.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="font-semibold text-areia-900">Aguardando a sua confirmação</h2>
+            <p className="text-sm text-areia-600">
+              A data destes serviços já passou. Confirme que você fez para o repasse entrar na fila.
+            </p>
+          </div>
+          <ul className="space-y-3">
+            {aConfirmar.map((b) => (
+              <li key={b.id} className="rounded-xl border border-laranja-300 bg-laranja-50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <div>
+                    <div className="font-medium text-areia-900">
+                      {LABEL_SERVICO[b.tipoServico] ?? b.tipoServico}, {b.address.bairro}
+                    </div>
+                    <div className="text-areia-600">
+                      {formatData(b.data)} · {minutosParaHora(b.inicioMin)} · {formatDuracao(b.duracaoMinutos)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Link href={`/profissional/servicos/${b.id}`} className="text-marinho-700 hover:underline">
+                      abrir
+                    </Link>
+                    <ActionForm
+                      action={concluirServico}
+                      submitLabel="Concluí este serviço"
+                      size="sm"
+                      className="space-y-0"
+                      confirm="Confirmar que você fez este serviço?"
+                    >
+                      <input type="hidden" name="bookingId" value={b.id} />
+                    </ActionForm>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="space-y-3">
         <h2 className="font-semibold text-areia-900">Próximos serviços</h2>
         {proximos.length === 0 ? (
@@ -147,20 +226,32 @@ export default async function ProfissionalPage() {
         ) : (
           <ul className="divide-y divide-areia-100 rounded-xl border border-areia-200">
             {proximos.map((b) => (
-              <li key={b.id}>
-                <Link href={`/profissional/servicos/${b.id}`} className="flex items-center justify-between px-4 py-3 text-sm hover:bg-areia-50">
-                  <span>
-                    <strong>{formatData(b.data)}</strong> · {minutosParaHora(b.inicioMin)} · {formatDuracao(b.duracaoMinutos)} —{" "}
-                    {LABEL_SERVICO[b.tipoServico] ?? b.tipoServico}, {b.address.bairro}
-                    {b.status === "AGUARDANDO_PAGAMENTO" && (
-                      <span className="mt-0.5 block text-xs text-laranja-700">
-                        Reservado para você — aguardando o pagamento da cliente. Não vá ao local
-                        antes da confirmação.
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-marinho-700">abrir</span>
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                <Link href={`/profissional/servicos/${b.id}`} className="min-w-0 flex-1 hover:underline">
+                  <strong>{formatData(b.data)}</strong> · {minutosParaHora(b.inicioMin)} · {formatDuracao(b.duracaoMinutos)} —{" "}
+                  {LABEL_SERVICO[b.tipoServico] ?? b.tipoServico}, {b.address.bairro}
+                  {b.status === "AGUARDANDO_PAGAMENTO" && (
+                    <span className="mt-0.5 block text-xs text-laranja-700">
+                      Reservado para você — aguardando o pagamento da cliente. Não vá ao local
+                      antes da confirmação.
+                    </span>
+                  )}
                 </Link>
+                {/* Depois da hora de término, concluir é o próximo passo dela — e fica aqui,
+                    sem abrir o serviço, porque é a tela que ela já tem na mão. */}
+                {b.status !== "AGUARDANDO_PAGAMENTO" && jaTerminou(b) ? (
+                  <ActionForm
+                    action={concluirServico}
+                    submitLabel="Concluí este serviço"
+                    size="sm"
+                    className="space-y-0"
+                    confirm="Confirmar que você fez este serviço?"
+                  >
+                    <input type="hidden" name="bookingId" value={b.id} />
+                  </ActionForm>
+                ) : (
+                  <span className="text-marinho-700">abrir</span>
+                )}
               </li>
             ))}
           </ul>

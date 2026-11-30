@@ -76,6 +76,10 @@ public/fotos/            fotos dos serviços (Unsplash, licença livre)
   `formatInstante` / `formatDiaLocal` / `formatDiaLocalCurto`. Um cadastro das 21 h de terça
   formatado em UTC aparece como quarta-feira. E nunca use `getHours()` num instante: na
   Vercel o servidor é UTC, então a hora sai 3 h adiantada.
+  Comparar date-only com "hoje" tem a mesma armadilha: `new Date()` com `setUTCHours(0)`
+  depois das 21 h de Brasília já é o dia seguinte, e o serviço de hoje cai fora de
+  `data >= hoje` — some da tela justamente quando a profissional terminou de trabalhar.
+  Use `hojeEmBrasilia()`; para hora do dia, `minutosAgoraEmBrasilia()`.
 - Horários na agenda **e duração do serviço**: `Int` = minutos. Duração em minutos porque o
   dog walker vende meia hora — `formatDuracao()` traduz para "30 min" / "4 h" na tela.
 - Preço vem de `lib/pricing/tabela.ts`. `null` ali significa "não vendido nessa duração" e vira
@@ -169,6 +173,11 @@ Regras de negócio que não são óbvias pelo código:
   aspas simples também não resolveram. Para rodar local contra o Asaas, exporte no shell:
   `PAYMENT_PROVIDER=asaas ASAAS_API_KEY='$aact_...' npm run dev`. Na Vercel não acontece,
   porque lá as variáveis vêm do painel.
+- **Quem marca o serviço como feito é a profissional**, e o botão "Concluí este serviço"
+  aparece na lista dela (`/profissional`) depois da hora de término combinada — antes disso
+  ela ainda está no serviço. Concluir não exige "iniciar". Serviço com data vencida e sem
+  conclusão ganha uma seção própria, "Aguardando a sua confirmação": ele saía da lista de
+  próximos e nenhuma tela o alcançava mais, então ela trabalhava sem ter onde avisar.
 - **Nada vai ao local antes de a cliente pagar.** `AGENDADO` significa pago: só a cobrança
   confirmada põe o serviço nesse estado, e `iniciarServico`/`concluirServico` exigem pagamento
   e que o dia do serviço tenha chegado. A atribuição manual do admin gera a cobrança como o
