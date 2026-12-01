@@ -2,43 +2,53 @@ import "server-only";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
-import { LABEL_SERVICO } from "@/lib/bookings/display";
+import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
 import { formatBRL, formatData, formatDuracao, formatInstante, minutosParaHora } from "@/lib/format";
 
 /**
- * Avisos por e-mail para a profissional. Nada aqui pode derrubar o fluxo que o chamou:
- * uma oferta criada e um e-mail que falhou ainda é uma oferta válida — ela aparece no
- * painel. Então toda função engole o erro e só registra no log.
+ * Avisos por e-mail: para a profissional, sobre serviço que chegou para ela; para os
+ * admins, sobre cada etapa de um agendamento.
  *
- * O motivo de existir: a oferta nascia só no banco e aparecia no painel, e mais nada.
- * Quem não estava com o site aberto não ficava sabendo — um serviço chegou para a Bruna
- * e ela só descobriu porque perguntou.
+ * Nada aqui pode derrubar o fluxo que chamou: uma oferta criada com e-mail falho ainda é
+ * uma oferta válida, e uma recusa registrada com e-mail falho ainda é uma recusa. Então
+ * toda função engole o erro e só registra no log.
  */
 
 const COR_MARCA = "#14355c";
+const COR_URGENTE = "#b4530f";
 
-function layout(corpo: string, acao: { texto: string; url: string }): string {
+function layout(corpo: string, acao?: { texto: string; url: string }): string {
+  const botao = acao
+    ? `<p style="margin:28px 0 8px">
+    <a href="${acao.url}" style="display:inline-block;background:${COR_MARCA};color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">${acao.texto}</a>
+  </p>`
+    : "";
   return `<div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:520px;margin:0 auto;color:#2b2724;line-height:1.6">
   ${corpo}
-  <p style="margin:28px 0 8px">
-    <a href="${acao.url}" style="display:inline-block;background:${COR_MARCA};color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">${acao.texto}</a>
-  </p>
+  ${botao}
   <p style="margin-top:28px;font-size:13px;color:#8a8178">${MARCA.nome} — ${MARCA.regiaoCurta}</p>
 </div>`;
 }
 
-function linhasDoServico(b: {
+function linha(rotulo: string, valor: string): string {
+  return `<tr><td style="padding:3px 16px 3px 0;color:#8a8178;vertical-align:top">${rotulo}</td><td>${valor}</td></tr>`;
+}
+
+type ServicoParaEmail = {
   tipoServico: string;
   data: Date;
   inicioMin: number;
   duracaoMinutos: number;
   address: { bairro: string; cidade: string };
-}): string {
+};
+
+function tabelaDoServico(b: ServicoParaEmail, extras: string = ""): string {
   const fim = minutosParaHora(b.inicioMin + b.duracaoMinutos);
   return `<table style="margin:18px 0;border-collapse:collapse;font-size:15px">
-  <tr><td style="padding:3px 16px 3px 0;color:#8a8178">Serviço</td><td><strong>${LABEL_SERVICO[b.tipoServico] ?? "Serviço"}</strong></td></tr>
-  <tr><td style="padding:3px 16px 3px 0;color:#8a8178">Quando</td><td>${formatData(b.data)}, ${minutosParaHora(b.inicioMin)} às ${fim} (${formatDuracao(b.duracaoMinutos)})</td></tr>
-  <tr><td style="padding:3px 16px 3px 0;color:#8a8178">Onde</td><td>${b.address.bairro}, ${b.address.cidade}</td></tr>
+  ${linha("Serviço", `<strong>${LABEL_SERVICO[b.tipoServico] ?? "Serviço"}</strong>`)}
+  ${linha("Quando", `${formatData(b.data)}, ${minutosParaHora(b.inicioMin)} às ${fim} (${formatDuracao(b.duracaoMinutos)})`)}
+  ${linha("Onde", `${b.address.bairro}, ${b.address.cidade}`)}
+  ${extras}
 </table>`;
 }
 
@@ -47,6 +57,13 @@ function podeEnviar(): boolean {
 }
 
 const painel = () => `${env.NEXT_PUBLIC_APP_URL}/profissional`;
+const painelAdmin = () => `${env.NEXT_PUBLIC_APP_URL}/admin/agendamentos`;
+const primeiroNome = (nome: string | null) => (nome ?? "").trim().split(/\s+/)[0] || "Olá";
+
+async function enviar(para: string | string[], assunto: string, html: string) {
+  const { enviarEmail } = await import("@/lib/email");
+  await enviarEmail({ para, assunto, html });
+}
 
 /**
  * Oferta nova: pergunta se ela quer pegar a diária. O endereço completo não vai no
@@ -68,43 +85,48 @@ export async function avisarOfertaNova(offerId: string): Promise<void> {
             inicioMin: true,
             duracaoMinutos: true,
             repasseProfissional: true,
+            urgente: true,
             address: { select: { bairro: true, cidade: true } },
           },
         },
       },
     });
     if (!oferta?.professional.user.email) return;
+    const b = oferta.booking;
 
-    const primeiroNome = (oferta.professional.user.name ?? "").trim().split(/\s+/)[0] || "Olá";
     const serie = oferta.abrangeSerie
       ? `<p>Esta oferta é da <strong>série inteira</strong>: aceitando, as próximas datas também ficam reservadas para você.</p>`
       : "";
+    // Urgente = serviço já pago que voltou à fila. A cliente está esperando, então o
+    // e-mail diz isso em vez de fingir que é uma oferta comum.
+    const urgencia = b.urgente
+      ? `<p style="border-left:3px solid ${COR_URGENTE};padding:4px 0 4px 12px;color:${COR_URGENTE}"><strong>Urgente:</strong> esta diária já está paga pela cliente e ficou sem profissional. Se você puder pegar, ela é sua na hora.</p>`
+      : "";
 
-    const { enviarEmail } = await import("@/lib/email");
-    await enviarEmail({
-      para: oferta.professional.user.email,
-      assunto: `Nova diária para você em ${oferta.booking.address.cidade} — quer pegar?`,
-      html: layout(
-        `<p>${primeiroNome}, apareceu uma diária para você. Quer pegar?</p>
-${linhasDoServico(oferta.booking)}
-<p style="font-size:18px">Você recebe <strong>${formatBRL(oferta.booking.repasseProfissional)}</strong> por este serviço.</p>
+    await enviar(
+      oferta.professional.user.email,
+      `${b.urgente ? "URGENTE — " : ""}Nova diária para você em ${b.address.cidade} — quer pegar?`,
+      layout(
+        `<p>${primeiroNome(oferta.professional.user.name)}, apareceu uma diária para você. Quer pegar?</p>
+${urgencia}
+${tabelaDoServico(b)}
+<p style="font-size:18px">Você recebe <strong>${formatBRL(b.repasseProfissional)}</strong> por este serviço.</p>
 ${serie}
 <p>Responda até <strong>${formatInstante(oferta.expiraEm)}</strong>. Depois desse prazo a diária é oferecida para a próxima da fila.</p>`,
         { texto: "Aceitar ou recusar", url: painel() },
       ),
-    });
+    );
   } catch (err) {
     console.error("[aviso] e-mail de oferta falhou", offerId, err);
   }
 }
 
 /**
- * Serviço que o admin atribuiu à mão. Aqui não há o que aceitar — o serviço já é dela e
- * a cliente já foi cobrada —, então o e-mail informa em vez de perguntar. Se ela não
- * puder, o caminho é avisar a plataforma: cancelar depois de a cliente pagar exige
- * estorno, e isso o admin faz.
+ * Serviço que o admin designou direto para ela. Pede a confirmação de recebimento e
+ * deixa claro que recusar é uma opção, com o prazo: não há vínculo de trabalho, ela não
+ * é obrigada a aceitar uma diária que não escolheu.
  */
-export async function avisarServicoAtribuido(bookingId: string): Promise<void> {
+export async function avisarDesignacao(bookingId: string): Promise<void> {
   if (!podeEnviar()) return;
   try {
     const b = await db.booking.findUnique({
@@ -115,27 +137,112 @@ export async function avisarServicoAtribuido(bookingId: string): Promise<void> {
         inicioMin: true,
         duracaoMinutos: true,
         repasseProfissional: true,
+        recusaAte: true,
         address: { select: { bairro: true, cidade: true } },
         professional: { select: { user: { select: { name: true, email: true } } } },
       },
     });
     if (!b?.professional?.user.email) return;
 
-    const primeiroNome = (b.professional.user.name ?? "").trim().split(/\s+/)[0] || "Olá";
+    const prazo = b.recusaAte
+      ? `<p>Se você <strong>não puder atender</strong>, recuse até <strong>${formatInstante(b.recusaAte)}</strong> — a cliente já pagou, e quanto antes você avisar, mais tempo temos para encontrar outra profissional. Recusar não prejudica você em nada.</p>`
+      : `<p>Se você não puder atender, avise a plataforma o quanto antes.</p>`;
 
-    const { enviarEmail } = await import("@/lib/email");
-    await enviarEmail({
-      para: b.professional.user.email,
-      assunto: `Você tem uma diária marcada em ${b.address.cidade} — ${formatData(b.data)}`,
-      html: layout(
-        `<p>${primeiroNome}, este serviço foi reservado para você.</p>
-${linhasDoServico(b)}
+    await enviar(
+      b.professional.user.email,
+      `Uma diária foi designada para você em ${b.address.cidade} — ${formatData(b.data)}`,
+      layout(
+        `<p>${primeiroNome(b.professional.user.name)}, este serviço foi designado para você. Confirme no painel que você recebeu e vai atender.</p>
+${tabelaDoServico(b)}
 <p style="font-size:18px">Você recebe <strong>${formatBRL(b.repasseProfissional)}</strong> por este serviço.</p>
-<p>O endereço completo e o contato da cliente estão no painel. Se você não puder atender esta data, nos avise o quanto antes para encontrarmos outra profissional.</p>`,
-        { texto: "Ver o serviço no painel", url: painel() },
+${prazo}
+<p>O endereço completo e os dados da cliente ficam no painel depois da confirmação.</p>`,
+        { texto: "Confirmar ou recusar", url: painel() },
       ),
-    });
+    );
   } catch (err) {
-    console.error("[aviso] e-mail de atribuição falhou", bookingId, err);
+    console.error("[aviso] e-mail de designação falhou", bookingId, err);
+  }
+}
+
+// --- admins -----------------------------------------------------------------
+
+export type EventoBooking =
+  | "AGENDADO"
+  | "RECEBIMENTO_CONFIRMADO"
+  | "RECUSADO"
+  | "CONCLUIDO"
+  | "CANCELADO";
+
+const TITULO_EVENTO: Record<EventoBooking, string> = {
+  AGENDADO: "Novo agendamento",
+  RECEBIMENTO_CONFIRMADO: "Profissional confirmou o recebimento",
+  RECUSADO: "Profissional recusou a diária designada",
+  CONCLUIDO: "Serviço concluído",
+  CANCELADO: "Serviço cancelado",
+};
+
+/**
+ * Avisa todos os admins sobre uma etapa de um agendamento. Um e-mail por etapa, com o
+ * estado atual do serviço: é o que permite reagir a uma recusa sem ficar olhando o
+ * painel. Mandado para todos os ADMIN de uma vez, não um por um.
+ */
+export async function avisarAdminsDoBooking(
+  bookingId: string,
+  evento: EventoBooking,
+  detalhe?: string,
+): Promise<void> {
+  if (!podeEnviar()) return;
+  try {
+    const admins = await db.user.findMany({ where: { role: "ADMIN" }, select: { email: true } });
+    const para = admins.map((a) => a.email).filter(Boolean);
+    if (para.length === 0) return;
+
+    const b = await db.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        id: true,
+        status: true,
+        tipoServico: true,
+        data: true,
+        inicioMin: true,
+        duracaoMinutos: true,
+        valorTotal: true,
+        repasseProfissional: true,
+        urgente: true,
+        address: { select: { bairro: true, cidade: true } },
+        client: { select: { user: { select: { name: true, email: true } } } },
+        professional: { select: { user: { select: { name: true } } } },
+        payment: { select: { status: true } },
+      },
+    });
+    if (!b) return;
+
+    const extras = [
+      linha("Status", STATUS_BOOKING[b.status].label),
+      linha("Cliente", `${b.client.user.name ?? "—"} (${b.client.user.email})`),
+      linha("Profissional", b.professional?.user.name ?? "— sem profissional —"),
+      linha("Valor", `${formatBRL(b.valorTotal)} (repasse ${formatBRL(b.repasseProfissional)})`),
+      linha("Pagamento", b.payment ? b.payment.status : "sem cobrança"),
+    ].join("\n  ");
+
+    const alerta =
+      evento === "RECUSADO"
+        ? `<p style="border-left:3px solid ${COR_URGENTE};padding:4px 0 4px 12px;color:${COR_URGENTE}"><strong>Ação necessária:</strong> o serviço voltou para a fila marcado como urgente e a cliente já pagou. Se ninguém aceitar, remaneje à mão ou cancele com estorno.</p>`
+        : "";
+
+    await enviar(
+      para,
+      `[${MARCA.nome}] ${TITULO_EVENTO[evento]} — ${b.address.cidade}, ${formatData(b.data)}`,
+      layout(
+        `<p><strong>${TITULO_EVENTO[evento]}</strong></p>
+${detalhe ? `<p>${detalhe}</p>` : ""}
+${alerta}
+${tabelaDoServico(b, extras)}`,
+        { texto: "Abrir no painel", url: painelAdmin() },
+      ),
+    );
+  } catch (err) {
+    console.error("[aviso] e-mail para admins falhou", bookingId, evento, err);
   }
 }

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
 import { FUSO } from "@/lib/format";
+import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
 import type { PaymentStatus } from "@/generated/prisma/enums";
 
 export type ServicoState = { erro?: string } | undefined;
@@ -45,6 +46,7 @@ export async function iniciarServico(_prev: ServicoState, formData: FormData): P
   }
 
   await db.booking.update({ where: { id: bookingId }, data: { status: "EM_ANDAMENTO" } });
+
   revalidatePath(`/profissional/servicos/${bookingId}`);
   revalidatePath("/profissional");
   return undefined;
@@ -91,6 +93,8 @@ export async function concluirServico(_prev: ServicoState, formData: FormData): 
           }),
         ]),
   ]);
+  await avisarAdminsDoBooking(bookingId, "CONCLUIDO", "O repasse entrou na fila de pagamento.");
+
   revalidatePath(`/profissional/servicos/${bookingId}`);
   revalidatePath("/profissional");
   return undefined;

@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { atribuirProximaDaFila } from "@/lib/matching";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
-import { avisarServicoAtribuido } from "@/lib/email/notificacoes";
+import { avisarDesignacao } from "@/lib/email/notificacoes";
+import { HORAS_PARA_RECUSAR, prazoDeRecusa } from "@/lib/bookings/designacao";
 
 export type AdminBookingState = { erro?: string; ok?: string } | undefined;
 
@@ -31,8 +32,24 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
   const prof = await db.professionalProfile.findFirst({ where: { id: professionalId, status: "APROVADA" }, select: { id: true } });
   if (!prof) return { erro: "Profissional inválida ou não aprovada." };
 
+  const dados = await db.booking.findUnique({
+    where: { id: bookingId },
+    select: { data: true, inicioMin: true },
+  });
+  if (!dados) return { erro: "Agendamento não encontrado." };
+
   await db.$transaction([
-    db.booking.update({ where: { id: bookingId }, data: { professionalId } }),
+    db.booking.update({
+      where: { id: bookingId },
+      data: {
+        professionalId,
+        // Ela não escolheu este serviço, então ganha prazo para confirmar o recebimento
+        // ou recusar. Sem vínculo de trabalho, aceitar não pode ser automático.
+        designadoEm: new Date(),
+        recusaAte: prazoDeRecusa(dados.data, dados.inicioMin),
+        recebimentoConfirmadoEm: null,
+      },
+    }),
     db.bookingOffer.updateMany({ where: { bookingId, status: "PENDENTE" }, data: { status: "EXPIRADA", respondidoEm: new Date() } }),
   ]);
 
@@ -49,8 +66,10 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
 
   // Atribuir à mão não passa pela oferta, então não havia nada que avisasse a
   // profissional: ela só veria o serviço se abrisse o painel por conta própria.
-  await avisarServicoAtribuido(bookingId);
+  await avisarDesignacao(bookingId);
 
   revalidatePath("/admin/agendamentos");
-  return { ok: "Serviço atribuído, a cobrança foi enviada à cliente e a profissional foi avisada por e-mail." };
+  return {
+    ok: `Serviço designado e cobrança enviada à cliente. A profissional foi avisada e tem ${HORAS_PARA_RECUSAR} h para confirmar ou recusar.`,
+  };
 }

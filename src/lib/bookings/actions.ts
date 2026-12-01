@@ -14,6 +14,7 @@ import { podeEscolher } from "@/lib/professionals/historico";
 import { pracaPorNome, UF_PADRAO } from "@/lib/regioes";
 import { horaParaMinutos, dataDeInput } from "@/lib/format";
 import type { FormState } from "@/lib/auth/actions";
+import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
 import type { PaymentMethod, ServiceType } from "@/generated/prisma/enums";
 
 function dadosBooking(
@@ -170,6 +171,7 @@ export async function criarAgendamento(_prev: FormState, formData: FormData): Pr
     } catch (err) {
       console.error("[agendamento] matching falhou", err);
     }
+    await avisarAdminsDoBooking(booking.id, "AGENDADO");
     redirect(`/cliente/agendamentos/${booking.id}`);
   }
 
@@ -191,7 +193,7 @@ export async function criarAgendamento(_prev: FormState, formData: FormData): Pr
     },
   });
 
-  await Promise.all(
+  const ocorrencias = await Promise.all(
     datas.map((data) =>
       db.booking.create({
         data: {
@@ -211,6 +213,15 @@ export async function criarAgendamento(_prev: FormState, formData: FormData): Pr
     await atribuirSerie(serie.id);
   } catch (err) {
     console.error("[agendamento] matching de série falhou", err);
+  }
+  // Um aviso por série, na primeira ocorrência: doze e-mails por uma assinatura semanal
+  // fariam o admin parar de ler os avisos.
+  if (ocorrencias[0]) {
+    await avisarAdminsDoBooking(
+      ocorrencias[0].id,
+      "AGENDADO",
+      `Série ${d.recorrencia.toLowerCase()} com ${ocorrencias.length} datas. Este é o primeiro serviço.`,
+    );
   }
 
   redirect(`/cliente/series/${serie.id}`);

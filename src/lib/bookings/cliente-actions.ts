@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
 import { payments } from "@/lib/payments";
+import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
 
 export type BookingClienteState = { erro?: string } | undefined;
 
@@ -60,6 +61,14 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
     where: { bookingId, status: "PENDENTE" },
     data: { status: "EXPIRADA", respondidoEm: new Date() },
   });
+
+  await avisarAdminsDoBooking(
+    bookingId,
+    "CANCELADO",
+    semCusto
+      ? "Cancelado pela cliente dentro do prazo — o valor foi estornado."
+      : "Cancelado pela cliente fora do prazo — **não** houve estorno.",
+  );
 
   revalidatePath(`/cliente/agendamentos/${bookingId}`);
   revalidatePath("/cliente");

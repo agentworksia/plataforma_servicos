@@ -226,14 +226,39 @@ Regras de negócio que não são óbvias pelo código:
   reserva de quem não tem chave Pix. Se for para parar de abrir subconta, confira antes se o
   Asaas cobra taxa de criação (painel: Configurações de Conta > Taxas).
 
-- **A oferta avisa; a atribuição manual informa.** `atribuirProximaDaFila` e `atribuirSerie`
-  mandam `avisarOfertaNova` (pergunta "quer pegar?", com o repasse e o prazo), e
-  `atribuirManualmente` manda `avisarServicoAtribuido`. Antes a oferta nascia só no banco e
+- **Serviço designado pelo admin: ela confirma ou recusa em 3 h.** Não há vínculo de trabalho —
+  a profissional não é obrigada a aceitar diária que não escolheu. `atribuirManualmente` grava
+  `designadoEm` e `recusaAte` (`prazoDeRecusa`, em `lib/bookings/designacao.ts`: 3 h, nunca
+  depois da hora de início do serviço) e manda `avisarDesignacao`. No painel dela isso vira a
+  seção do topo, com "Recebi, vou atender" (`confirmarRecebimento`) e "Não vou poder atender"
+  (`recusarDesignacao`); o botão de recusar desaparece com o prazo, o de confirmar fica.
+  Confirmar não mexe em status nem em dinheiro: serve para o admin saber que a diária foi vista,
+  em vez de descobrir no dia que ninguém apareceu.
+  - **A recusa não toca no pagamento.** O dinheiro segue retido, o serviço volta a
+    `AGUARDANDO_PROFISSIONAL` com `urgente = true` e a fila recomeça. Quem estorna, se ninguém
+    aceitar, é o admin — avisado por e-mail na hora.
+  - `urgente` põe a oferta no topo do painel da próxima e marca o e-mail como urgente. É isso
+    que "prioridade" significa aqui: não existe fila global de serviços, a fila é por serviço.
+  - A recusa grava `BookingOffer` `RECUSADA` para ela não ser chamada de novo para o mesmo
+    serviço — a fila ignora quem já respondeu. E **não** entra na pontuação: o ranking conta
+    recusa de *oferta*, que é o que ela escolheu não pegar.
+  - Por isso `criarCobrancaDoAceite` precisa aceitar serviço **já pago**: quando a próxima
+    aceita, não há cobrança nova, mas o status tem de voltar a `AGENDADO`, senão o serviço fica
+    preso em `AGUARDANDO_PROFISSIONAL` e ela não consegue concluir.
+  - `prazoDeRecusa` fica fora de `designacao-actions.ts` porque arquivo `"use server"` só
+    exporta função async — constante ali quebra o build.
+- **A oferta avisa.** `atribuirProximaDaFila` e `atribuirSerie` mandam `avisarOfertaNova`
+  (pergunta "quer pegar?", com o repasse e o prazo). Antes a oferta nascia só no banco e
   aparecia no painel: quem não estava com o site aberto perdia o prazo sem saber que tinha sido
-  chamada — aconteceu com a Bruna num serviço atribuído à mão. Atribuição manual **não** passa
-  pela oferta, então não há o que aceitar: a cliente já foi cobrada, e desistir depois disso
-  exige estorno pelo admin. O e-mail não leva o endereço completo, só bairro e cidade, igual ao
-  painel.
+  chamada. Nenhum e-mail leva o endereço completo, só bairro e cidade, igual ao painel.
+- **Os admins são avisados em cada etapa** por `avisarAdminsDoBooking`: agendamento criado,
+  recebimento confirmado, recusa, conclusão e cancelamento. Um e-mail para todos os `ADMIN` de
+  uma vez, com o estado atual do serviço. Série manda **um** aviso, na primeira ocorrência —
+  doze e-mails por uma assinatura semanal fariam o admin parar de ler.
+- **`instanteDoServico`** (`lib/format.ts`) é o único jeito certo de achar a hora em que o
+  serviço começa: `data` é date-only ao meio-dia UTC e `inicioMin` é hora de Brasília, então
+  somar os dois dá 12 h de erro. `cliente-actions.ts` ainda soma os dois na janela de
+  cancelamento sem custo, e por isso ela é ~9 h mais generosa do que as 24 h configuradas.
 - **Ranking interno** (`lib/ranking`): 100 pontos divididos entre avaliação (50), serviços
   concluídos (20), ofertas aceitas (20) e ausência de cancelamento próprio (10). Define a ordem
   da fila de ofertas e aparece **só** em `/admin/ranking` — a cliente e a própria profissional

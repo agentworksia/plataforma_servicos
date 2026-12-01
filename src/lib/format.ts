@@ -123,6 +123,19 @@ export function horaParaMinutos(hora: string): number {
   return h * 60 + m;
 }
 
+/**
+ * Instante em que o serviço começa, em UTC.
+ *
+ * Não dá para somar `data` com `inicioMin`: `data` é date-only gravada ao **meio-dia**
+ * UTC e `inicioMin` é hora de Brasília, então meio-dia + 480 min daria 20 h UTC para um
+ * serviço das 8 h. Aqui se volta ao começo do dia e soma o horário local mais as 3 h de
+ * fuso — Brasília não tem horário de verão desde 2019, por isso o deslocamento é fixo.
+ */
+export function instanteDoServico(data: Date, inicioMin: number): Date {
+  const comecoDoDia = Date.UTC(data.getUTCFullYear(), data.getUTCMonth(), data.getUTCDate());
+  return new Date(comecoDoDia + (inicioMin + 180) * 60_000);
+}
+
 export function formatCep(cep: string): string {
   const d = cep.replace(/\D/g, "").slice(0, 8);
   return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;

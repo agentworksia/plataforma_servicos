@@ -6,6 +6,7 @@ import {
   formatDuracao,
   formatData,
   formatBRL,
+  formatInstante,
   hojeEmBrasilia,
   minutosAgoraEmBrasilia,
   minutosParaHora,
@@ -13,6 +14,7 @@ import {
 import { LABEL_SERVICO } from "@/lib/bookings/display";
 import { aceitarOferta, recusarOferta } from "@/lib/professionals/ofertas-actions";
 import { concluirServico } from "@/lib/professionals/servico-actions";
+import { confirmarRecebimento, recusarDesignacao } from "@/lib/professionals/designacao-actions";
 import { ActionForm } from "@/components/action-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ProfessionalStatus } from "@/generated/prisma/enums";
@@ -49,11 +51,12 @@ export default async function ProfissionalPage() {
   const hoje = hojeEmBrasilia();
   const agoraMin = minutosAgoraEmBrasilia();
 
-  const [ofertas, proximos, aConfirmar] = perfil
+  const [ofertas, proximos, aConfirmar, designados] = perfil
     ? await Promise.all([
         db.bookingOffer.findMany({
           where: { professionalId: perfil.id, status: "PENDENTE", expiraEm: { gt: new Date() } },
-          orderBy: { criadoEm: "asc" },
+          // Urgente primeiro: é serviço já pago que voltou à fila, com a cliente esperando.
+          orderBy: [{ booking: { urgente: "desc" } }, { criadoEm: "asc" }],
           select: {
             id: true,
             expiraEm: true,
@@ -66,6 +69,7 @@ export default async function ProfissionalPage() {
                 inicioMin: true,
                 duracaoMinutos: true,
                 repasseProfissional: true,
+                urgente: true,
                 address: { select: { bairro: true, cidade: true } },
               },
             },
@@ -79,6 +83,8 @@ export default async function ProfissionalPage() {
             professionalId: perfil.id,
             status: { in: ["AGENDADO", "EM_ANDAMENTO", "AGUARDANDO_PAGAMENTO"] },
             data: { gte: hoje },
+            // Designado e ainda sem confirmação dela tem seção própria, no topo.
+            OR: [{ designadoEm: null }, { recebimentoConfirmadoEm: { not: null } }],
           },
           orderBy: { data: "asc" },
           select: {
@@ -111,8 +117,29 @@ export default async function ProfissionalPage() {
             address: { select: { bairro: true, cidade: true } },
           },
         }),
+        // Serviço que o admin designou e que ela ainda não confirmou. Fica no topo do
+        // painel: ela não escolheu este serviço, então precisa dizer se vai atender.
+        db.booking.findMany({
+          where: {
+            professionalId: perfil.id,
+            status: { in: ["AGENDADO", "EM_ANDAMENTO", "AGUARDANDO_PAGAMENTO"] },
+            designadoEm: { not: null },
+            recebimentoConfirmadoEm: null,
+          },
+          orderBy: { data: "asc" },
+          select: {
+            id: true,
+            tipoServico: true,
+            data: true,
+            inicioMin: true,
+            duracaoMinutos: true,
+            repasseProfissional: true,
+            recusaAte: true,
+            address: { select: { bairro: true, cidade: true } },
+          },
+        }),
       ])
-    : [[], [], []];
+    : [[], [], [], []];
 
   // O botão de concluir só aparece depois da hora de término combinada: antes disso ela
   // ainda está no serviço, e um toque sem querer fecharia um serviço em andamento.
@@ -138,6 +165,67 @@ export default async function ProfissionalPage() {
         </div>
       )}
 
+      {designados.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="font-semibold text-areia-900">Designado para você — confirme</h2>
+            <p className="text-sm text-areia-600">
+              A plataforma reservou este serviço para você e a cliente já pagou. Confirme que
+              recebeu e vai atender. Se não puder, recuse dentro do prazo — você não é obrigada a
+              aceitar, e recusar não prejudica a sua pontuação.
+            </p>
+          </div>
+          <ul className="space-y-3">
+            {designados.map((b) => {
+              const podeRecusar = !!b.recusaAte && b.recusaAte > new Date();
+              return (
+                <li key={b.id} className="rounded-xl border border-marinho-300 bg-marinho-50 p-4">
+                  <div className="text-sm">
+                    <div className="font-medium text-areia-900">
+                      {LABEL_SERVICO[b.tipoServico] ?? b.tipoServico}
+                    </div>
+                    <div className="text-areia-600">
+                      {formatData(b.data)} · {minutosParaHora(b.inicioMin)} ·{" "}
+                      {formatDuracao(b.duracaoMinutos)} · {b.address.bairro}, {b.address.cidade}
+                    </div>
+                    <div className="mt-1 text-areia-700">
+                      Você recebe {formatBRL(b.repasseProfissional)}
+                    </div>
+                    <p className="mt-2 text-xs text-areia-600">
+                      {podeRecusar
+                        ? `Você pode recusar até ${formatInstante(b.recusaAte!)}.`
+                        : "O prazo de recusa terminou. Se não puder atender, fale com a plataforma."}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <ActionForm
+                      action={confirmarRecebimento}
+                      submitLabel="Recebi, vou atender"
+                      size="sm"
+                      className="space-y-0"
+                    >
+                      <input type="hidden" name="bookingId" value={b.id} />
+                    </ActionForm>
+                    {podeRecusar && (
+                      <ActionForm
+                        action={recusarDesignacao}
+                        submitLabel="Não vou poder atender"
+                        variant="outline"
+                        size="sm"
+                        className="space-y-0"
+                        confirm="Recusar esta diária? Ela volta para a fila e outra profissional pode pegar."
+                      >
+                        <input type="hidden" name="bookingId" value={b.id} />
+                      </ActionForm>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="space-y-3">
         <h2 className="font-semibold text-areia-900">Ofertas pendentes</h2>
         {ofertas.length === 0 ? (
@@ -150,6 +238,9 @@ export default async function ProfissionalPage() {
                   <div className="text-sm">
                     <div className="font-medium text-areia-900">
                       {LABEL_SERVICO[o.booking.tipoServico] ?? o.booking.tipoServico}
+                      {o.booking.urgente && (
+                        <span className="ml-2 rounded bg-laranja-100 px-1.5 py-0.5 text-xs font-semibold text-laranja-700">urgente — já paga</span>
+                      )}
                       {o.abrangeSerie && (
                         <span className="ml-2 rounded bg-marinho-100 px-1.5 py-0.5 text-xs text-marinho-800">série recorrente</span>
                       )}

@@ -466,6 +466,17 @@ model Booking {
   // não estiver disponível, o serviço segue para a fila normal.
   preferidaId String?
 
+  // Designação direta do admin: ela não escolheu este serviço, então confirma o
+  // recebimento ou recusa. Não há vínculo de trabalho — recusar é direito dela.
+  // `recusaAte` é o fim do prazo de recusa; passado ele, só o admin remaneja.
+  designadoEm             DateTime?
+  recusaAte               DateTime?
+  recebimentoConfirmadoEm DateTime?
+
+  // Recusa de serviço já pago: a cliente pagou e ninguém vai. Volta à fila na frente
+  // das outras ofertas e aparece marcado como urgente para quem receber.
+  urgente Boolean @default(false)
+
   // valores em centavos
   valorServico        Int
   valorExtras         Int @default(0)

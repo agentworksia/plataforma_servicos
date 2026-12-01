@@ -25,14 +25,26 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
       tipoServico: true,
       valorTotal: true,
       repasseProfissional: true,
-      payment: { select: { id: true } },
+      payment: { select: { id: true, status: true } },
       address: { select: { cidade: true } },
       client: { select: { tipo: true, cpf: true, cnpj: true, user: { select: { name: true, email: true } } } },
       professional: { select: { asaasWalletId: true, repassePixChave: true } },
     },
   });
   if (!booking) throw new Error("Agendamento não encontrado.");
-  if (booking.payment) return;
+  if (booking.payment) {
+    // Serviço que já tem cobrança e voltou à fila — é o caso da recusa de designação,
+    // em que a cliente pagou e o dinheiro fica retido. Não se cobra de novo, mas o
+    // status tem de refletir que está pago: sem isto o serviço ficava preso em
+    // AGUARDANDO_PROFISSIONAL depois de alguém aceitar, e ela não conseguia concluir.
+    if (booking.payment.status === "PAGO_RETIDO" || booking.payment.status === "LIBERADO") {
+      await db.booking.update({
+        where: { id: booking.id },
+        data: { status: "AGENDADO", pagamentoExpiraEm: null },
+      });
+    }
+    return;
+  }
 
   const destino = booking.professional?.repassePixChave ?? booking.professional?.asaasWalletId;
   if (exigeDestinoDeRepasse() && !destino) {

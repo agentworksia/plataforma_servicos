@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { payments } from "@/lib/payments";
+import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
 
 export type SerieState = { erro?: string } | undefined;
 
@@ -57,6 +58,16 @@ export async function cancelarSerie(_prev: SerieState, formData: FormData): Prom
   }
 
   await db.bookingSeries.update({ where: { id: seriesId }, data: { ativo: false } });
+
+  // Um aviso para a série toda, não um por ocorrência cancelada.
+  if (futuras[0]) {
+    await avisarAdminsDoBooking(
+      futuras[0].id,
+      "CANCELADO",
+      `Série cancelada pela cliente: ${futuras.length} ${futuras.length === 1 ? "data futura" : "datas futuras"}. Os pagamentos retidos foram estornados.`,
+    );
+  }
+
   revalidatePath(`/cliente/series/${seriesId}`);
   revalidatePath("/cliente");
   return undefined;
