@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { atribuirProximaDaFila } from "@/lib/matching";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
+import { avisarServicoAtribuido } from "@/lib/email/notificacoes";
 
 export type AdminBookingState = { erro?: string; ok?: string } | undefined;
 
@@ -46,6 +47,10 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
     return { erro: "Não consegui gerar a cobrança deste serviço. A atribuição foi desfeita." };
   }
 
+  // Atribuir à mão não passa pela oferta, então não havia nada que avisasse a
+  // profissional: ela só veria o serviço se abrisse o painel por conta própria.
+  await avisarServicoAtribuido(bookingId);
+
   revalidatePath("/admin/agendamentos");
-  return { ok: "Serviço atribuído. A cobrança foi enviada à cliente." };
+  return { ok: "Serviço atribuído, a cobrança foi enviada à cliente e a profissional foi avisada por e-mail." };
 }

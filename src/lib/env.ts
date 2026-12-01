@@ -19,7 +19,11 @@ const serverSchema = z.object({
   SUPABASE_BUCKET_DOCUMENTOS: z.string().min(1).default("documentos"),
   SUPABASE_BUCKET_PERFIL: z.string().min(1).default("perfil"),
 
-  RESEND_API_KEY: z.string().min(1).optional(), // e-mail transacional (nenhuma feature envia ainda)
+  // E-mail transacional. Opcional de propósito: sem chave o envio é pulado em silêncio,
+  // e recuperação de senha, aprovação de cadastro e aviso de oferta deixam de chegar sem
+  // derrubar nada. Chave inválida dá o mesmo resultado, só com 401 no log — confira o log
+  // antes de concluir que o e-mail está funcionando.
+  RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).optional(),
 
   PAYMENT_PROVIDER: z

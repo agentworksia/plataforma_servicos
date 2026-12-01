@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { getSettingNumber } from "@/lib/settings";
 import { atribuirProximaDaFila, montarFilaDeOfertas } from "@/lib/matching";
+import { avisarOfertaNova } from "@/lib/email/notificacoes";
 
 /**
  * Tenta ofertar a série inteira ao melhor da fila (avaliada na primeira ocorrência).
@@ -23,7 +24,7 @@ export async function atribuirSerie(seriesId: string): Promise<void> {
   }
 
   const prazoMin = await getSettingNumber("PRAZO_OFERTA_MINUTOS", 60);
-  await db.bookingOffer.create({
+  const offer = await db.bookingOffer.create({
     data: {
       bookingId: primeira,
       professionalId: fila[0],
@@ -33,4 +34,5 @@ export async function atribuirSerie(seriesId: string): Promise<void> {
       expiraEm: new Date(Date.now() + prazoMin * 60_000),
     },
   });
+  await avisarOfertaNova(offer.id);
 }

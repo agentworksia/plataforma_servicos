@@ -138,6 +138,12 @@ Recuperação de senha é **só por e-mail** (Resend). A tela já mostra a opç�
 falta contratar provedor; quando houver, é ligar o canal em `lib/auth/recuperacao.ts`. O token vai
 em claro no link e só o hash SHA-256 fica no banco, reaproveitando `VerificationToken`.
 
+**Nenhum e-mail chega ainda**: a `RESEND_API_KEY` de produção é um placeholder (o comentário da
+variável na Vercel diz `re_placeholder`), e a do `.env` local devolve 401. Todo envio é
+`try/catch` que só loga, então a falha é silenciosa — recuperação de senha, aprovação de cadastro
+e aviso de oferta estão escritos e não entregues. Antes de dizer que e-mail funciona, confira o
+log de runtime. Os avisos para a profissional ficam em `lib/email/notificacoes.ts`.
+
 Regras de negócio que não são óbvias pelo código:
 
 - **A cobrança nasce no aceite, não no agendamento.** Até alguém aceitar não se sabe se há
@@ -220,6 +226,14 @@ Regras de negócio que não são óbvias pelo código:
   reserva de quem não tem chave Pix. Se for para parar de abrir subconta, confira antes se o
   Asaas cobra taxa de criação (painel: Configurações de Conta > Taxas).
 
+- **A oferta avisa; a atribuição manual informa.** `atribuirProximaDaFila` e `atribuirSerie`
+  mandam `avisarOfertaNova` (pergunta "quer pegar?", com o repasse e o prazo), e
+  `atribuirManualmente` manda `avisarServicoAtribuido`. Antes a oferta nascia só no banco e
+  aparecia no painel: quem não estava com o site aberto perdia o prazo sem saber que tinha sido
+  chamada — aconteceu com a Bruna num serviço atribuído à mão. Atribuição manual **não** passa
+  pela oferta, então não há o que aceitar: a cliente já foi cobrada, e desistir depois disso
+  exige estorno pelo admin. O e-mail não leva o endereço completo, só bairro e cidade, igual ao
+  painel.
 - **Ranking interno** (`lib/ranking`): 100 pontos divididos entre avaliação (50), serviços
   concluídos (20), ofertas aceitas (20) e ausência de cancelamento próprio (10). Define a ordem
   da fila de ofertas e aparece **só** em `/admin/ranking` — a cliente e a própria profissional

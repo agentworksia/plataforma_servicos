@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { areasAtivasDaCidade } from "@/lib/areas";
+import { avisarOfertaNova } from "@/lib/email/notificacoes";
 import { cobrancaJaValendo, exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { getSetting } from "@/lib/settings";
 import { calcularPontuacao } from "@/lib/ranking/pontuacao";
@@ -145,5 +146,9 @@ export async function atribuirProximaDaFila(bookingId: string): Promise<Resultad
       expiraEm: new Date(Date.now() + prazoMin * 60_000),
     },
   });
+  // Sem este aviso a oferta só existia no painel: quem não estava com o site aberto
+  // perdia o prazo sem saber que tinha sido chamada. Falha de e-mail não invalida a
+  // oferta, por isso a função engole o erro.
+  await avisarOfertaNova(offer.id);
   return { status: "OFERTA_ENVIADA", professionalId, offerId: offer.id };
 }
