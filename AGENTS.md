@@ -205,6 +205,15 @@ Regras de negócio que não são óbvias pelo código:
   O preço aparece em `/seja-profissional` e no topo do cadastro: ela manda documento e foto
   para entrar, e descobrir a mensalidade só depois da aprovação seria pegadinha.
   A comissão da plataforma é 15% (`Setting.TAXA_PLATAFORMA_PCT`), igual para todas.
+- **Quem dá acesso é `Assinatura.ativaAte`, não `Assinatura.status`.** `estaEmDia` e a fila de
+  ofertas olham só o período pago; o status é descritivo e **segue** o período. Motivo: o Asaas
+  emite a cobrança do ciclo seguinte antes do vencimento e manda `PAYMENT_OVERDUE` dela assim
+  que vence, com o mês corrente pago — `registrarMensalidadeAtrasada` gravava `ATRASADA` na
+  hora, e as duas profissionais saíram da fila com acesso pago até 26/12 e 28/12, vendo
+  "Sem acesso" na própria tela. Agora `ATRASADA` só entra quando `ativaAte` passa, e é
+  `sincronizarStatusDasAssinaturas` (no cron) que faz a virada — nos dois sentidos, porque
+  `ATRASADA` com mês pago é status mentindo. `CANCELADA` e `PENDENTE` a varredura não toca:
+  cancelar de propósito não zera `ativaAte`, quem pagou o mês usa até o fim.
 - **Subconta Asaas** é aberta na aprovação do cadastro, não no cadastro: não se cria conta em
   nome de quem ainda pode ser reprovada. Desde que o repasse passou a sair por Pix na chave
   dela, a subconta deixou de ter uso no fluxo de dinheiro — ela só sobrou como destino de

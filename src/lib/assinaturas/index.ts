@@ -23,13 +23,17 @@ export async function cobrancaJaValendo(agora = new Date()): Promise<boolean> {
   return agora >= (await inicioDaCobranca());
 }
 
-/** Assinatura em dia = status ATIVA e acesso pago até hoje ou depois. */
+/**
+ * Em dia = existe período pago que ainda não terminou. Quem decide é `ativaAte`, não o
+ * status: é o que o schema promete, e é o que impede um webhook de cobrança vencida de
+ * derrubar quem pagou. Plano cancelado também usa o mês até o fim — `cancelarPlano`
+ * deliberadamente não zera `ativaAte`.
+ */
 export function estaEmDia(
-  assinatura: { status: string; ativaAte: Date | null } | null,
+  assinatura: { ativaAte: Date | null } | null,
   agora = new Date(),
 ): boolean {
-  if (!assinatura || assinatura.status !== "ATIVA") return false;
-  return !!assinatura.ativaAte && assinatura.ativaAte >= agora;
+  return !!assinatura?.ativaAte && assinatura.ativaAte >= agora;
 }
 
 export async function assinaturaDaProfissional(professionalId: string) {
@@ -165,11 +169,51 @@ export async function registrarMensalidadePaga(
   ]);
 }
 
-/** Chamado pelo webhook quando a mensalidade vence sem pagamento. */
+/**
+ * Chamado pelo webhook quando uma cobrança da mensalidade vence sem pagamento.
+ *
+ * Cobrança vencida **não** é assinatura atrasada. O Asaas emite a cobrança do ciclo
+ * seguinte com antecedência e manda `PAYMENT_OVERDUE` dela assim que passa o vencimento,
+ * enquanto o mês corrente já está pago. Marcar `ATRASADA` ali tirava da fila de ofertas e
+ * escrevia "Sem acesso" na tela de quem estava em dia — aconteceu com as duas
+ * profissionais em 30/11/2026, com acesso pago até 26/12 e 28/12.
+ *
+ * Então o status só cai quando o período pago termina, e quem faz essa virada é
+ * `sincronizarStatusDasAssinaturas`, no cron.
+ */
 export async function registrarMensalidadeAtrasada(assinaturaProviderId: string): Promise<void> {
   const a = await db.assinatura.findUnique({ where: { providerId: assinaturaProviderId } });
   if (!a || a.status === "CANCELADA") return;
+  if (a.ativaAte && a.ativaAte > new Date()) {
+    console.warn(
+      `[assinatura] cobrança vencida em ${a.id}, mas o acesso está pago até ${a.ativaAte.toISOString()} — status mantido`,
+    );
+    return;
+  }
   await db.assinatura.update({ where: { id: a.id }, data: { status: "ATRASADA" } });
+}
+
+/**
+ * Põe o status de acordo com o período pago, nas duas direções: período terminado vira
+ * `ATRASADA`, e `ATRASADA` com mês ainda pago volta para `ATIVA`.
+ *
+ * Existe porque uma cobrança vencida não derruba mais quem tem mês pago: sem esta
+ * varredura a assinatura ficaria `ATIVA` para sempre depois de vencer. A direção
+ * contrária conserta o status que o webhook já estragou. `CANCELADA` e `PENDENTE` não
+ * são tocadas — a primeira é decisão da profissional, a segunda nunca foi paga.
+ */
+export async function sincronizarStatusDasAssinaturas(
+  agora = new Date(),
+): Promise<{ vencidas: number; reativadas: number }> {
+  const vencidas = await db.assinatura.updateMany({
+    where: { status: "ATIVA", ativaAte: { lt: agora } },
+    data: { status: "ATRASADA" },
+  });
+  const reativadas = await db.assinatura.updateMany({
+    where: { status: "ATRASADA", ativaAte: { gte: agora } },
+    data: { status: "ATIVA" },
+  });
+  return { vencidas: vencidas.count, reativadas: reativadas.count };
 }
 
 /**

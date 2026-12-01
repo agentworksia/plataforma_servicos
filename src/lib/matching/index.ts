@@ -50,9 +50,10 @@ export async function montarFilaDeOfertas(bookingId: string): Promise<string[]> 
   const candidatos = await db.professionalProfile.findMany({
     where: {
       status: "APROVADA",
-      ...(exigirAssinatura
-        ? { assinatura: { is: { status: "ATIVA", ativaAte: { gte: agora } } } }
-        : {}),
+      // Só `ativaAte`, como o schema promete: é o período pago que dá acesso. Pedir
+      // `status: "ATIVA"` aqui fazia um webhook de cobrança vencida tirar da fila quem
+      // tinha o mês pago — e é o status que segue o período, não o contrário.
+      ...(exigirAssinatura ? { assinatura: { is: { ativaAte: { gte: agora } } } } : {}),
       // Sem destino de repasse ela trabalharia sem ter como receber. Chave Pix basta —
       // é por ela que o repasse sai; a carteira Asaas é só o caminho de reserva.
       ...(exigeDestinoDeRepasse()

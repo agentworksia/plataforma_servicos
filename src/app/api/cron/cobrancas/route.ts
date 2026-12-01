@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { payments } from "@/lib/payments";
 import { criarCobrancaDoAceite, liberarAceitesNaoPagos } from "@/lib/bookings/cobranca";
+import { sincronizarStatusDasAssinaturas } from "@/lib/assinaturas";
 
 /** Quantas horas antes da data a ocorrência de uma série é cobrada. */
 const ANTECEDENCIA_HORAS = 48;
@@ -18,11 +19,12 @@ function autorizado(request: Request): boolean {
 }
 
 /**
- * Rotina periódica de cobrança. Faz três coisas que não podem depender de alguém
+ * Rotina periódica de cobrança. Faz quatro coisas que não podem depender de alguém
  * estar com o site aberto:
  *   1. devolve à fila os aceites que a cliente não pagou no prazo;
  *   2. cobra a próxima ocorrência das séries, perto da data;
- *   3. confirma os repasses que o banco ainda estava processando.
+ *   3. confirma os repasses que o banco ainda estava processando;
+ *   4. põe o status das assinaturas de acordo com o período pago.
  *
  * Agendada em vercel.json. Protegida por CRON_SECRET: sem ele a rota recusa tudo,
  * senão qualquer pessoa dispara cobrança e refila serviço alheio.
@@ -60,8 +62,9 @@ export async function GET(request: Request) {
   }
 
   const repasses = await confirmarRepassesEmTransito();
+  const assinaturas = await sincronizarStatusDasAssinaturas();
 
-  return NextResponse.json({ liberados, cobradas, repasses });
+  return NextResponse.json({ liberados, cobradas, repasses, assinaturas });
 }
 
 /**
