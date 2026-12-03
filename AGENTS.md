@@ -172,7 +172,11 @@ Regras de negócio que não são óbvias pelo código:
   - **Transferência Pix pode voltar "em processamento".** Então o repasse só vira `PAGO` com
     status `DONE`; antes disso fica `LIBERADO`, e o cron de cobranças confere depois
     (`confirmarRepassesEmTransito`). `FAILED`/`CANCELLED` devolvem o repasse a `PENDENTE` —
-    o dinheiro não saiu, logo ainda é devido.
+    o dinheiro não saiu, logo ainda é devido. **Validado em produção em 03/12/2026**: o
+    repasse de R$ 187,00 para a Bruna (transferência `01ad1587-e120-43c6-9905-43d9a85546dd`)
+    saiu do painel, o Asaas devolveu `PENDING`, o nome do titular bateu com o da profissional
+    e o valor caiu na conta dela no mesmo dia. **Taxa R$ 0,00** — o Pix de repasse não come
+    comissão. Foi a primeira transferência real da plataforma.
   - `exigeDestinoDeRepasse()` (era `exigeCarteira`) vale para todo provider `asaas`: a fila
     exige **chave Pix**, e só ela.
   - `ASAAS_SPLIT` **foi removida**, e com ela o campo `split` de `CriarCobrancaInput`: era
