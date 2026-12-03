@@ -55,11 +55,8 @@ export async function montarFilaDeOfertas(bookingId: string): Promise<string[]> 
       // `status: "ATIVA"` aqui fazia um webhook de cobrança vencida tirar da fila quem
       // tinha o mês pago — e é o status que segue o período, não o contrário.
       ...(exigirAssinatura ? { assinatura: { is: { ativaAte: { gte: agora } } } } : {}),
-      // Sem destino de repasse ela trabalharia sem ter como receber. Chave Pix basta —
-      // é por ela que o repasse sai; a carteira Asaas é só o caminho de reserva.
-      ...(exigeDestinoDeRepasse()
-        ? { OR: [{ repassePixChave: { not: null } }, { asaasWalletId: { not: null } }] }
-        : {}),
+      // Sem chave Pix ela trabalharia sem ter como receber: é o único destino de repasse.
+      ...(exigeDestinoDeRepasse() ? { repassePixChave: { not: null } } : {}),
       id: { notIn: jaOfertados.length ? jaOfertados : ["__none__"] },
       tiposServico: { has: booking.tipoServico },
       areas: { some: { serviceAreaId: { in: areasDaCidade } } },

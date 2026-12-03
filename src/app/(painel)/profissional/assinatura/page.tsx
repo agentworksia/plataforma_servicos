@@ -24,7 +24,7 @@ export default async function AssinaturaPage() {
   const user = await requireRole("PROFISSIONAL");
   const perfil = await db.professionalProfile.findUnique({
     where: { userId: user.id },
-    select: { id: true, asaasWalletId: true },
+    select: { id: true, repassePixChave: true },
   });
   if (!perfil) return null;
 
@@ -81,10 +81,12 @@ export default async function AssinaturaPage() {
           </p>
         )}
 
-        {!perfil.asaasWalletId && (
-          <p className="mt-3 rounded-botao bg-areia-50 p-3 text-sm leading-relaxed text-areia-700">
-            Sua conta de recebimento ainda está sendo aberta. Enquanto ela não sai, o pagamento dos
-            serviços não tem para onde ir — a equipe resolve isso junto com a aprovação do cadastro.
+        {/* A plataforma não abre conta nenhuma para ela: o repasse cai na chave Pix do
+            cadastro. Sem chave não há para onde mandar, e ela não entra na fila. */}
+        {!perfil.repassePixChave && (
+          <p className="mt-3 rounded-botao bg-laranja-50 p-3 text-sm leading-relaxed text-laranja-700">
+            Falta a sua <strong>chave Pix</strong>. É nela que o pagamento dos serviços cai, e sem
+            ela seu perfil não entra na fila de ofertas. Fale com a equipe para cadastrar.
           </p>
         )}
 

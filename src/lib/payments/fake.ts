@@ -8,8 +8,6 @@ import type {
   PaymentProvider,
   RepasseResultado,
   StatusCobranca,
-  SubcontaCriada,
-  SubcontaInput,
   WebhookEvento,
 } from "./types";
 
@@ -48,12 +46,6 @@ export class FakePaymentProvider implements PaymentProvider {
     return "PAGO";
   }
 
-  async criarSubconta(input: SubcontaInput): Promise<SubcontaCriada> {
-    const id = `fake_acc_${digitosSeguros(input.cpf)}`;
-    console.info(`[payments:fake] subconta criada ${id}`);
-    return { accountId: id, walletId: `fake_wallet_${digitosSeguros(input.cpf)}` };
-  }
-
   async criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada> {
     const providerId = `fake_sub_${input.assinaturaId}`;
     console.info(`[payments:fake] assinatura criada ${providerId} (${input.valorCentavos} centavos)`);
@@ -76,9 +68,4 @@ export class FakePaymentProvider implements PaymentProvider {
     // fechado enquanto o provedor de verdade não está ligado.
     throw new Error("Provider fake não recebe webhook.");
   }
-}
-
-/** Só para o log do provider fake não carregar CPF inteiro. */
-function digitosSeguros(cpf: string): string {
-  return cpf.replace(/\D/g, "").slice(-4);
 }

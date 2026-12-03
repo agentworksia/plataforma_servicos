@@ -28,7 +28,7 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
       payment: { select: { id: true, status: true } },
       address: { select: { cidade: true } },
       client: { select: { tipo: true, cpf: true, cnpj: true, user: { select: { name: true, email: true } } } },
-      professional: { select: { asaasWalletId: true, repassePixChave: true } },
+      professional: { select: { repassePixChave: true } },
     },
   });
   if (!booking) throw new Error("Agendamento não encontrado.");
@@ -46,11 +46,10 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
     return;
   }
 
-  const destino = booking.professional?.repassePixChave ?? booking.professional?.asaasWalletId;
-  if (exigeDestinoDeRepasse() && !destino) {
-    // A fila já filtra quem não tem destino de repasse; chegar aqui sem ele é defeito.
-    // Cobrar assim mesmo deixaria a cliente paga e a profissional sem como receber.
-    throw new Error(`Profissional sem destino de repasse no agendamento ${bookingId}.`);
+  if (exigeDestinoDeRepasse() && !booking.professional?.repassePixChave) {
+    // A fila já filtra quem não tem chave Pix; chegar aqui sem ela é defeito. Cobrar
+    // assim mesmo deixaria a cliente paga e a profissional sem como receber.
+    throw new Error(`Profissional sem chave Pix no agendamento ${bookingId}.`);
   }
 
   const cobranca = await payments.criarCobranca({
@@ -64,9 +63,9 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
       documento: (booking.client.tipo === "PJ" ? booking.client.cnpj : booking.client.cpf) ?? undefined,
     },
     // Sem split de propósito: o valor inteiro entra na conta da plataforma e só sai
-    // para a profissional depois que o serviço é concluído. É isso que garante dinheiro
-    // em caixa para estornar a cliente quando o serviço não acontece — com split, o
-    // Asaas credita a parte dela no ato do pagamento e não há como segurar.
+    // para a profissional depois que o serviço é concluído, por Pix na chave dela. É isso
+    // que garante dinheiro em caixa para estornar a cliente quando o serviço não acontece
+    // — com split, o Asaas credita a parte dela no ato do pagamento e não há como segurar.
   });
 
   const expiraEm = new Date(Date.now() + HORAS_PARA_PAGAR * 3600_000);

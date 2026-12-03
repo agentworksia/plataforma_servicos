@@ -217,10 +217,10 @@ export async function sincronizarStatusDasAssinaturas(
 }
 
 /**
- * Com provedor real, a profissional precisa de um destino para o repasse antes de
- * trabalhar — chave Pix ou carteira Asaas —, senão ela faria o serviço sem ter como ser
- * paga. Qual dos dois vale é decisão do provider; aqui só se pergunta se a exigência
- * existe. Com provider fake não se aplica.
+ * Com provedor real, a profissional precisa da **chave Pix** antes de trabalhar: é o
+ * único destino de repasse, e sem ela o serviço seria feito sem ter como pagar. A
+ * carteira Asaas não vale mais como alternativa — a plataforma não abre subconta.
+ * Com provider fake não se aplica.
  */
 export function exigeDestinoDeRepasse(): boolean {
   return env.PAYMENT_PROVIDER === "asaas";

@@ -27,59 +27,6 @@ async function notificarAprovacao(profileId: string) {
   }
 }
 
-/**
- * Abre a conta que vai receber o repasse. Roda na aprovação, e não no cadastro, para
- * não criar conta de terceiro para quem ainda pode ser reprovada.
- * Falha aqui não derruba a aprovação: sem carteira a profissional simplesmente não
- * entra na fila, e o admin reaprova depois de corrigir o dado.
- */
-async function abrirContaDeRepasse(profileId: string) {
-  const p = await db.professionalProfile.findUnique({
-    where: { id: profileId },
-    select: {
-      id: true,
-      cpf: true,
-      asaasWalletId: true,
-      dataNascimento: true,
-      cep: true,
-      logradouro: true,
-      numeroEnd: true,
-      complemento: true,
-      bairro: true,
-      rendaMensal: true,
-      user: { select: { name: true, email: true, telefone: true } },
-    },
-  });
-  if (!p || p.asaasWalletId) return;
-  if (!p.cpf || !p.cep || !p.logradouro || !p.numeroEnd || !p.bairro || !p.user.telefone) {
-    console.warn(`[aprovação] ${profileId} sem dados para abrir a conta de repasse.`);
-    return;
-  }
-
-  try {
-    const { payments } = await import("@/lib/payments");
-    const conta = await payments.criarSubconta({
-      nome: p.user.name ?? "Profissional",
-      email: p.user.email,
-      cpf: p.cpf,
-      celular: p.user.telefone,
-      nascimento: p.dataNascimento ?? undefined,
-      rendaMensalCentavos: p.rendaMensal ?? 0,
-      cep: p.cep,
-      logradouro: p.logradouro,
-      numero: p.numeroEnd,
-      complemento: p.complemento ?? undefined,
-      bairro: p.bairro,
-    });
-    await db.professionalProfile.update({
-      where: { id: profileId },
-      data: { asaasAccountId: conta.accountId, asaasWalletId: conta.walletId },
-    });
-  } catch (err) {
-    console.error("[aprovação] não consegui abrir a conta de repasse", err);
-  }
-}
-
 async function mudarStatus(
   profileId: string,
   data: { status: "APROVADA" | "REPROVADA" | "SUSPENSA"; motivoReprovacao?: string | null },
@@ -96,7 +43,9 @@ async function mudarStatus(
     },
   });
   if (data.status === "APROVADA" && antes?.status !== "APROVADA") {
-    await abrirContaDeRepasse(profileId);
+    // Não se abre subconta Asaas na aprovação: o Asaas cobra por conta criada e, desde
+    // que o repasse sai por Pix na chave pessoal dela, a subconta não tem uso nenhum no
+    // fluxo de dinheiro. O que ela precisa ter é a chave Pix, e o cadastro já exige.
     await notificarAprovacao(profileId);
   }
   revalidatePath("/admin/profissionais");

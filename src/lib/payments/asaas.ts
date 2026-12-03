@@ -10,8 +10,6 @@ import type {
   PaymentProvider,
   RepasseResultado,
   StatusCobranca,
-  SubcontaCriada,
-  SubcontaInput,
   WebhookEvento,
 } from "./types";
 
@@ -23,10 +21,6 @@ const BASES = {
 /** Centavos -> o número decimal em reais que a API do Asaas espera. */
 function reais(centavos: number): number {
   return Number((centavos / 100).toFixed(2));
-}
-
-function dataAsaas(d: Date): string {
-  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -94,14 +88,14 @@ type Resposta = Record<string, unknown>;
  * Provider do Asaas.
  *
  * Modelo de dinheiro: a cobrança nasce na conta da plataforma e o valor inteiro fica lá
- * até o serviço ser concluído. A parte da profissional sai depois, por transferência —
- * por Pix na chave dela quando há chave, senão para a carteira Asaas dela. Não há split:
- * ele liquidava junto com o pagamento e não deixava caixa para estornar serviço não feito.
+ * até o serviço ser concluído. A parte da profissional sai depois, por **transferência Pix
+ * na chave pessoal dela** — nunca para carteira Asaas, nunca por split. Split liquidava
+ * junto com o pagamento e não deixava caixa para estornar serviço não feito; carteira
+ * Asaas deixava o dinheiro preso numa conta que ela só abre depois de ativar e aprovar
+ * cadastro com documento e selfie.
  *
- * O valor do split vai como `fixedValue`, e não percentual, de propósito: `percentualValue`
- * incide sobre o líquido (depois da taxa do Asaas) e o repasse não bateria com o valor que
- * já gravamos em `Payout.valor`. Com valor fixo, a taxa do gateway sai da parte da
- * plataforma e os livros fecham.
+ * A plataforma também **não abre subconta** para a profissional. O Asaas cobra por conta
+ * criada, e desde que o repasse sai por Pix a subconta não tem uso nenhum no fluxo.
  */
 export class AsaasPaymentProvider implements PaymentProvider {
   readonly nome = "asaas";
@@ -175,8 +169,8 @@ export class AsaasPaymentProvider implements PaymentProvider {
       externalReference: input.bookingId,
     };
 
-    // `input.split` é ignorado de propósito. A plataforma retém o valor inteiro e paga a
-    // profissional por transferência depois da conclusão — ver liberarRepasse.
+    // Sem split, de propósito: a plataforma retém o valor inteiro e paga a profissional
+    // por transferência Pix depois da conclusão — ver liberarRepasse.
     const cobranca = await this.chamar("/payments", { method: "POST", body: JSON.stringify(corpo) });
     const providerId = String(cobranca.id);
 
@@ -220,28 +214,25 @@ export class AsaasPaymentProvider implements PaymentProvider {
     // Transferência de verdade: o dinheiro estava na conta da plataforma desde que a
     // cliente pagou, e é aqui — depois da conclusão — que ele vai para a profissional.
     //
-    // Pix na chave dela primeiro, de propósito. Transferir para a carteira Asaas deixa o
-    // valor parado numa conta que ela só abre depois de ativar e aprovar cadastro no
-    // Asaas; na chave Pix o dinheiro cai no banco onde ela já recebe, sem etapa nenhuma.
-    const pix = input.chavePix && input.tipoChavePix ? chavePixAsaas(input.tipoChavePix, input.chavePix) : null;
-
-    const corpo = pix
-      ? {
-          value: reais(input.valorCentavos),
-          ...pix,
-          description: "Repasse de serviço concluído",
-          externalReference: input.payoutId,
-        }
-      : input.walletId
-        ? { value: reais(input.valorCentavos), walletId: input.walletId }
-        : null;
-
-    if (!corpo) {
-      throw new Error("Repasse exige a chave Pix ou a carteira Asaas da profissional.");
+    // Só Pix na chave pessoal dela. Não existe caminho para carteira Asaas: lá o valor
+    // ficaria parado até ela ativar a conta e aprovar cadastro com documento e selfie no
+    // Asaas, duas etapas fora da plataforma. O cadastro exige a chave, então ela sempre tem.
+    const pix = chavePixAsaas(input.tipoChavePix, input.chavePix);
+    if (!pix) {
+      throw new Error(`Tipo de chave Pix não reconhecido: ${input.tipoChavePix}`);
     }
 
-    const t = await this.chamar("/transfers", { method: "POST", body: JSON.stringify(corpo) });
-    const status = pix ? statusDaTransferencia(t.status) : "PAGO";
+    const t = await this.chamar("/transfers", {
+      method: "POST",
+      body: JSON.stringify({
+        value: reais(input.valorCentavos),
+        ...pix,
+        description: "Repasse de serviço concluído",
+        externalReference: input.payoutId,
+      }),
+    });
+
+    const status = statusDaTransferencia(t.status);
     if (status === "FALHOU") {
       throw new Error(`Asaas recusou a transferência: ${String(t.failReason ?? t.status ?? "sem motivo")}`);
     }
@@ -252,29 +243,6 @@ export class AsaasPaymentProvider implements PaymentProvider {
     const t = await this.chamar(`/transfers/${providerId}`, { method: "GET" });
     const s = statusDaTransferencia(t.status);
     return s === "LIBERADO" ? "PENDENTE" : s;
-  }
-
-  async criarSubconta(input: SubcontaInput): Promise<SubcontaCriada> {
-    const conta = await this.chamar("/accounts", {
-      method: "POST",
-      body: JSON.stringify({
-        name: input.nome,
-        email: input.email,
-        cpfCnpj: digitos(input.cpf),
-        mobilePhone: digitos(input.celular),
-        birthDate: input.nascimento ? dataAsaas(input.nascimento) : undefined,
-        incomeValue: reais(input.rendaMensalCentavos),
-        address: input.logradouro,
-        addressNumber: input.numero,
-        complement: input.complemento || undefined,
-        province: input.bairro,
-        postalCode: digitos(input.cep),
-      }),
-    });
-    // A apiKey da subconta vem só nesta resposta e não é recuperável depois. A plataforma
-    // não precisa dela (o split usa walletId), então ela é descartada de propósito:
-    // guardar chave de API de terceiro é passivo, não ativo.
-    return { accountId: String(conta.id), walletId: String(conta.walletId) };
   }
 
   async criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada> {

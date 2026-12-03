@@ -4,17 +4,12 @@
 
 export type PaymentMethod = "PIX" | "CARTAO";
 
-/** Um destino do split. O valor é em centavos, igual ao resto do sistema. */
-export type SplitDestino = { walletId: string; valorCentavos: number };
-
 export type CriarCobrancaInput = {
   bookingId: string;
   valorCentavos: number;
   metodo: PaymentMethod;
   descricao: string;
   pagador: { nome: string; email: string; documento?: string };
-  /** Repasse automático. Vazio = o valor inteiro fica na conta da plataforma. */
-  split?: SplitDestino[];
 };
 
 export type CobrancaCriada = {
@@ -32,38 +27,23 @@ export type LiberarRepasseInput = {
   payoutId: string;
   professionalId: string;
   valorCentavos: number;
-  /** Chave Pix da profissional: destino preferido, porque cai na conta do banco dela. */
-  chavePix?: string;
+  /**
+   * Chave Pix da profissional — o **único** destino de repasse. O cadastro a exige, e o
+   * dinheiro cai no banco onde ela já recebe. A carteira Asaas foi removida de propósito:
+   * valor parado lá só sai depois de ela ativar a conta e aprovar cadastro com documento
+   * e selfie no Asaas, duas etapas fora da plataforma que ninguém adivinha.
+   */
+  chavePix: string;
   /** Tipo da chave como o cadastro guarda: CPF | EMAIL | TELEFONE | ALEATORIA. */
-  tipoChavePix?: string;
-  /** Carteira Asaas da profissional. Só usada quando não há chave Pix. */
-  walletId?: string;
+  tipoChavePix: string;
 };
 
 export type RepasseResultado = {
   provider: string;
   providerId: string;
   status: "LIBERADO" | "PAGO" | "FALHOU";
-  /** Preenchido quando o split já creditou e não houve transferência a fazer. */
-  jaCreditadoPeloSplit?: boolean;
 };
 
-/** Dados que o Asaas exige para abrir a subconta da profissional. */
-export type SubcontaInput = {
-  nome: string;
-  email: string;
-  cpf: string;
-  celular: string;
-  nascimento?: Date;
-  rendaMensalCentavos: number;
-  cep: string;
-  logradouro: string;
-  numero: string;
-  complemento?: string;
-  bairro: string;
-};
-
-export type SubcontaCriada = { accountId: string; walletId: string };
 
 export type AssinaturaInput = {
   assinaturaId: string;
@@ -102,7 +82,6 @@ export interface PaymentProvider {
   liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado>;
   /** Estado atual de um repasse já enviado. O Pix pode sair "processando" e liquidar depois. */
   consultarRepasse(providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU">;
-  criarSubconta(input: SubcontaInput): Promise<SubcontaCriada>;
   criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada>;
   cancelarAssinatura(providerId: string): Promise<void>;
   /** Valida a autenticidade da requisição e devolve o evento. Lança se não autêntica. */

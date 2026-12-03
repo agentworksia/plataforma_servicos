@@ -159,20 +159,24 @@ Regras de negócio que não são óbvias pelo código:
   segurar, então um serviço não realizado deixava a plataforma devendo o estorno.
   Consequências que mordem se forem esquecidas:
   - **"Liberar repasse" agora move dinheiro de verdade.** Não é mais conciliação.
-  - **O repasse sai por Pix na chave do cadastro, não para a carteira Asaas** (desde
-    30/11/2026). `pixAddressKey` + `pixAddressKeyType`, e os nomes dos tipos não batem com os
-    nossos: `TELEFONE`→`PHONE`, `ALEATORIA`→`EVP` (`chavePixAsaas` traduz). A carteira ficou
-    como destino de reserva, para quem não tem chave. O motivo é a profissional: dinheiro na
-    subconta Asaas só sai de lá depois que ela ativa a conta pelo e-mail do Asaas **e** aprova
-    cadastro com documento e selfie — duas etapas fora da plataforma, que ninguém adivinha. Na
-    chave Pix cai no banco dela sem etapa nenhuma, e ela nunca precisa saber que o Asaas existe.
+  - **O repasse sai por Pix na chave pessoal dela, e esse é o único destino** (desde
+    30/11/2026; a carteira Asaas como reserva caiu em 03/12/2026). `pixAddressKey` +
+    `pixAddressKeyType`, e os nomes dos tipos não batem com os nossos: `TELEFONE`→`PHONE`,
+    `ALEATORIA`→`EVP` (`chavePixAsaas` traduz). `liberarRepasse` recebe `chavePix` e
+    `tipoChavePix` **obrigatórios** — não existe mais caminho para `walletId`. O motivo é a
+    profissional: dinheiro na subconta Asaas só sai de lá depois que ela ativa a conta pelo
+    e-mail do Asaas **e** aprova cadastro com documento e selfie — duas etapas fora da
+    plataforma, que ninguém adivinha. Na chave Pix cai no banco dela sem etapa nenhuma, e ela
+    nunca precisa saber que o Asaas existe. O cadastro exige a chave (`validation/profissional.ts`),
+    então ela sempre tem; `payouts-actions` ainda confere antes de transferir.
   - **Transferência Pix pode voltar "em processamento".** Então o repasse só vira `PAGO` com
     status `DONE`; antes disso fica `LIBERADO`, e o cron de cobranças confere depois
     (`confirmarRepassesEmTransito`). `FAILED`/`CANCELLED` devolvem o repasse a `PENDENTE` —
     o dinheiro não saiu, logo ainda é devido.
   - `exigeDestinoDeRepasse()` (era `exigeCarteira`) vale para todo provider `asaas`: a fila
-    aceita **chave Pix ou carteira**, porque com qualquer um dos dois ela tem como receber.
-  - `ASAAS_SPLIT` **foi removida**. Isto é regra de negócio, não configuração.
+    exige **chave Pix**, e só ela.
+  - `ASAAS_SPLIT` **foi removida**, e com ela o campo `split` de `CriarCobrancaInput`: era
+    aceito e ignorado, o que é pior que não existir. Isto é regra de negócio, não configuração.
   - Cobranças criadas antes dessa data já têm split gravado no Asaas e vão creditar
     automaticamente — o modelo novo só vale para cobranças novas. Liberar o repasse de uma
     delas transferiria o valor **de novo**, então `payouts-actions` barra toda cobrança
@@ -220,11 +224,13 @@ Regras de negócio que não são óbvias pelo código:
   `sincronizarStatusDasAssinaturas` (no cron) que faz a virada — nos dois sentidos, porque
   `ATRASADA` com mês pago é status mentindo. `CANCELADA` e `PENDENTE` a varredura não toca:
   cancelar de propósito não zera `ativaAte`, quem pagou o mês usa até o fim.
-- **Subconta Asaas** é aberta na aprovação do cadastro, não no cadastro: não se cria conta em
-  nome de quem ainda pode ser reprovada. Desde que o repasse passou a sair por Pix na chave
-  dela, a subconta deixou de ter uso no fluxo de dinheiro — ela só sobrou como destino de
-  reserva de quem não tem chave Pix. Se for para parar de abrir subconta, confira antes se o
-  Asaas cobra taxa de criação (painel: Configurações de Conta > Taxas).
+- **A plataforma não abre subconta Asaas** (desde 03/12/2026). O Asaas cobra ~R$ 12 por conta
+  criada e, desde que o repasse sai por Pix na chave pessoal dela, a subconta não tinha uso
+  nenhum no fluxo de dinheiro — era taxa paga por nada. `criarSubconta` saiu da interface
+  `PaymentProvider` e dos dois providers, e a aprovação do cadastro não chama mais nada disso.
+  Isto é regra de negócio, não configuração: não volte a criar subconta sem antes mudar o
+  destino do repasse. As colunas `asaasAccountId`/`asaasWalletId` ficam no schema porque três
+  profissionais já têm conta aberta de antes; nada as lê no fluxo.
 
 - **Serviço designado pelo admin: ela confirma ou recusa em 3 h.** Não há vínculo de trabalho —
   a profissional não é obrigada a aceitar diária que não escolheu. `atribuirManualmente` grava
