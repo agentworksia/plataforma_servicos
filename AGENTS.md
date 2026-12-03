@@ -182,7 +182,10 @@ Regras de negócio que não são óbvias pelo código:
     delas transferiria o valor **de novo**, então `payouts-actions` barra toda cobrança
     anterior a `INICIO_DA_RETENCAO` e manda dar baixa na mão. Era um clique de distância:
     a diária da Silmara (R$ 136,00 para a Bruna) já estava na fila de repasse com o split
-    pago.
+    pago. O extrato do Asaas prova: na fatura 982832716 (R$ 160,00, 30/11) há a linha
+    "Comissão transferida para o parceiro BRUNA — R$ 136,00". Na fatura seguinte,
+    983788717 (R$ 220,00, mesma data, primeira cobrança sem split), essa linha **não
+    existe** — o valor inteiro ficou na conta da plataforma, que é o modelo atual.
 - **A chave do Asaas começa com `$`, e isso quebra arquivos `.env`.** O carregador do Next
   expande `$algo` como referência a outra variável, então a chave chega vazia e o erro é
   "PAYMENT_PROVIDER=asaas exige ASAAS_API_KEY" com o arquivo preenchido. Escapar com `\$` e
@@ -224,9 +227,10 @@ Regras de negócio que não são óbvias pelo código:
   `sincronizarStatusDasAssinaturas` (no cron) que faz a virada — nos dois sentidos, porque
   `ATRASADA` com mês pago é status mentindo. `CANCELADA` e `PENDENTE` a varredura não toca:
   cancelar de propósito não zera `ativaAte`, quem pagou o mês usa até o fim.
-- **A plataforma não abre subconta Asaas** (desde 03/12/2026). O Asaas cobra ~R$ 12 por conta
-  criada e, desde que o repasse sai por Pix na chave pessoal dela, a subconta não tinha uso
-  nenhum no fluxo de dinheiro — era taxa paga por nada. `criarSubconta` saiu da interface
+- **A plataforma não abre subconta Asaas** (desde 03/12/2026). O Asaas cobra **R$ 12,90 por
+  conta criada** — confirmado no extrato, duas cobranças em 28 e 29/11/2026 — e, desde que o
+  repasse sai por Pix na chave pessoal dela, a subconta não tinha uso nenhum no fluxo de
+  dinheiro: era taxa paga por nada. `criarSubconta` saiu da interface
   `PaymentProvider` e dos dois providers, e a aprovação do cadastro não chama mais nada disso.
   Isto é regra de negócio, não configuração: não volte a criar subconta sem antes mudar o
   destino do repasse. As colunas `asaasAccountId`/`asaasWalletId` ficam no schema porque três
