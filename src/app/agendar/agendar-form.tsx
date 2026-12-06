@@ -302,6 +302,7 @@ export function AgendarForm({
                   defaultValue={v("cep")}
                   inputMode="numeric"
                   placeholder="80000-000"
+                  required
                 />
               </div>
               <div className="space-y-1.5">
@@ -315,6 +316,7 @@ export function AgendarForm({
                   value={cidadeNova}
                   onChange={(ev) => setCidadeNova(ev.target.value)}
                   className={campoSelect}
+                  required
                 >
                   <option value="">Selecione a cidade</option>
                   <optgroup label="Curitiba e Região Metropolitana">
@@ -335,22 +337,22 @@ export function AgendarForm({
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="logradouro">Rua</Label>
-                <Input id="logradouro" name="logradouro" defaultValue={v("logradouro")} />
+                <Input id="logradouro" name="logradouro" defaultValue={v("logradouro")} required />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="numero">Número</Label>
-                <Input id="numero" name="numero" defaultValue={v("numero")} />
+                <Input id="numero" name="numero" defaultValue={v("numero")} required />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="complemento">Complemento</Label>
+                <Label htmlFor="complemento">Complemento (opcional)</Label>
                 <Input id="complemento" name="complemento" defaultValue={v("complemento")} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="bairro">Bairro</Label>
-                <Input id="bairro" name="bairro" defaultValue={v("bairro")} />
+                <Input id="bairro" name="bairro" defaultValue={v("bairro")} required />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="referencia">Ponto de referência</Label>
+                <Label htmlFor="referencia">Ponto de referência (opcional)</Label>
                 <Input id="referencia" name="referencia" defaultValue={v("referencia")} />
               </div>
             </div>

@@ -57,12 +57,12 @@ export function CadastroClienteForm() {
         <>
           <div className="space-y-1.5">
             <Label htmlFor="cnpj">CNPJ</Label>
-            <Input id="cnpj" name="cnpj" defaultValue={v("cnpj")} placeholder="00.000.000/0000-00" inputMode="numeric" />
+            <Input id="cnpj" name="cnpj" defaultValue={v("cnpj")} placeholder="00.000.000/0000-00" inputMode="numeric" required />
             <Erro msg={e.cnpj?.[0]} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="razaoSocial">Razão social</Label>
-            <Input id="razaoSocial" name="razaoSocial" defaultValue={v("razaoSocial")} />
+            <Input id="razaoSocial" name="razaoSocial" defaultValue={v("razaoSocial")} required />
             <Erro msg={e.razaoSocial?.[0]} />
           </div>
         </>
@@ -87,7 +87,7 @@ export function CadastroClienteForm() {
           cuida do pagamento.
         </p>
         <label className="flex items-start gap-2 text-sm text-areia-700">
-          <input type="checkbox" name="aceiteTermos" className="mt-1" />
+          <input type="checkbox" name="aceiteTermos" className="mt-1" required />
           <span>
             Li e aceito os{" "}
             <a href="/termos" target="_blank" rel="noreferrer" className="text-marinho-700 underline">
