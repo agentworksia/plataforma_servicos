@@ -36,6 +36,10 @@ export class FakePaymentProvider implements PaymentProvider {
     console.info(`[payments:fake] reembolso ${providerId} (${valorCentavos ?? "total"})`);
   }
 
+  async cancelarCobranca(providerId: string): Promise<void> {
+    console.info(`[payments:fake] cobrança removida ${providerId}`);
+  }
+
   async liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado> {
     const providerId = `fake_payout_${input.payoutId}_${Date.now()}`;
     console.info(`[payments:fake] repasse liberado ${providerId} (${input.valorCentavos} centavos)`);

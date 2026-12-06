@@ -210,6 +210,20 @@ export class AsaasPaymentProvider implements PaymentProvider {
     });
   }
 
+  /**
+   * Remove a cobrança no Asaas. Só vale para cobrança pendente ou vencida, e é o oposto
+   * de estorno: não devolve dinheiro nenhum, apenas impede que ela continue pagável.
+   *
+   * Existe porque `/refund` recusa cobrança não paga. O prazo de pagamento vencia, o cron
+   * chamava `reembolsar`, o Asaas recusava e o `catch` engolia — o link seguia vivo. Quem
+   * pagasse por ele mandava dinheiro para uma cobrança que o nosso banco já tinha apagado:
+   * o webhook não achava o `Payment`, só logava "cobrança desconhecida", e a cliente ficava
+   * paga com o serviço ainda esperando pagamento.
+   */
+  async cancelarCobranca(providerId: string): Promise<void> {
+    await this.chamar(`/payments/${providerId}`, { method: "DELETE" });
+  }
+
   async liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado> {
     // Transferência de verdade: o dinheiro estava na conta da plataforma desde que a
     // cliente pagou, e é aqui — depois da conclusão — que ele vai para a profissional.

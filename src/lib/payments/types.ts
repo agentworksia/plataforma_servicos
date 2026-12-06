@@ -78,7 +78,14 @@ export interface PaymentProvider {
   readonly nome: string;
   criarCobranca(input: CriarCobrancaInput): Promise<CobrancaCriada>;
   consultarStatus(providerId: string): Promise<StatusCobranca>;
+  /** Devolve dinheiro de cobrança **já paga**. Para cobrança não paga, `cancelarCobranca`. */
   reembolsar(providerId: string, valorCentavos?: number): Promise<void>;
+  /**
+   * Derruba uma cobrança que nunca foi paga, para ela parar de ser pagável.
+   * Separada de `reembolsar` porque no Asaas são operações distintas e excludentes:
+   * estorno só aceita cobrança recebida, remoção só aceita pendente ou vencida.
+   */
+  cancelarCobranca(providerId: string): Promise<void>;
   liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado>;
   /** Estado atual de um repasse já enviado. O Pix pode sair "processando" e liquidar depois. */
   consultarRepasse(providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU">;

@@ -108,10 +108,11 @@ export async function liberarAceitesNaoPagos(): Promise<number> {
 
   for (const b of vencidos) {
     // A cobrança some junto: deixá-la aberta permitiria pagar um horário que já voltou
-    // para a fila e foi aceito por outra pessoa.
+    // para a fila e foi aceito por outra pessoa. É remoção, não estorno — ninguém pagou,
+    // e `reembolsar` seria recusado pelo provedor, que só estorna cobrança recebida.
     if (b.payment?.providerId) {
       try {
-        await payments.reembolsar(b.payment.providerId);
+        await payments.cancelarCobranca(b.payment.providerId);
       } catch (err) {
         console.error("[cobranca] não consegui cancelar a cobrança vencida", err);
       }

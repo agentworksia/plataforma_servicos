@@ -190,6 +190,15 @@ Regras de negócio que não são óbvias pelo código:
     "Comissão transferida para o parceiro BRUNA — R$ 136,00". Na fatura seguinte,
     983788717 (R$ 220,00, mesma data, primeira cobrança sem split), essa linha **não
     existe** — o valor inteiro ficou na conta da plataforma, que é o modelo atual.
+- **Estorno e remoção de cobrança são coisas diferentes, e o provedor não aceita a troca.**
+  `reembolsar` (`POST /payments/{id}/refund`) só vale para cobrança **recebida**;
+  `cancelarCobranca` (`DELETE /payments/{id}`) só vale para **pendente ou vencida**, e não
+  devolve dinheiro — só impede que o link continue pagável. O cron de prazo vencido usa a
+  segunda. Usava a primeira, o Asaas recusava, o `catch` engolia e o link seguia vivo no
+  Asaas depois de o nosso `Payment` ter sido apagado: quem pagasse por ele mandava dinheiro
+  para uma cobrança órfã, o webhook só logava "cobrança desconhecida" e a cliente ficava
+  paga com o serviço ainda em `AGUARDANDO_PAGAMENTO`. Aconteceu com a Mirna em 06/12/2026.
+
 - **A chave do Asaas começa com `$`, e isso quebra arquivos `.env`.** O carregador do Next
   expande `$algo` como referência a outra variável, então a chave chega vazia e o erro é
   "PAYMENT_PROVIDER=asaas exige ASAAS_API_KEY" com o arquivo preenchido. Escapar com `\$` e
