@@ -138,7 +138,6 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
     bairro: String(formData.get("bairro") ?? ""),
     cidade: String(formData.get("cidade") ?? ""),
     uf: String(formData.get("uf") ?? ""),
-    rendaMensal: String(formData.get("rendaMensal") ?? ""),
     repassePixTipo: String(formData.get("repassePixTipo") ?? ""),
     repassePixChave: String(formData.get("repassePixChave") ?? ""),
     aceiteTermos: formData.get("aceiteTermos") === "on",
@@ -160,7 +159,6 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
     bairro: brutos.bairro,
     cidade: brutos.cidade,
     uf: brutos.uf,
-    rendaMensal: brutos.rendaMensal,
     repassePixTipo: brutos.repassePixTipo,
     repassePixChave: brutos.repassePixChave,
   };
@@ -229,7 +227,6 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
           bairro: dados.bairro,
           cidade: dados.cidade,
           uf: dados.uf,
-          rendaMensal: Math.round(dados.rendaMensal * 100),
           fotoUrl: fotoPath,
           areas: { create: dados.serviceAreaIds.map((serviceAreaId) => ({ serviceAreaId })) },
           documentos: {

@@ -233,8 +233,8 @@ model ProfessionalProfile {
   asaasAccountId String?
   asaasWalletId  String?
 
-  // Endereço e renda são exigidos pelo Asaas para abrir a subconta; não existiam no
-  // cadastro antes. Ficam aqui, e não em Address, porque Address é do cliente.
+  // Endereço residencial da profissional: diz de onde ela atende e organiza a fila de
+  // ofertas por região. Fica aqui, e não em Address, porque Address é do cliente.
   cep         String?
   logradouro  String?
   numeroEnd   String?
@@ -242,6 +242,10 @@ model ProfessionalProfile {
   bairro      String?
   cidade      String?
   uf          String?
+  /// MORTA desde 10/12/2026. Era exigida pelo Asaas para abrir a subconta, e a plataforma
+  /// parou de abrir subconta. Saiu do cadastro e da política de privacidade: dado sem
+  /// finalidade declarada é coleta indevida (LGPD, art. 6º). Nada lê esta coluna — ela
+  /// sobrevive só até a migration que a remove. Não volte a preenchê-la.
   rendaMensal Int? // centavos
 
   aprovadoEm       DateTime?

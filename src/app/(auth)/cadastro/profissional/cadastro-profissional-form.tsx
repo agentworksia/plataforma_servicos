@@ -64,7 +64,7 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
             <Erro msg={e.email?.[0]} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="telefone">Telefone (com DDD)</Label>
+            <Label htmlFor="telefone">WhatsApp (com DDD)</Label>
             <Input id="telefone" name="telefone" type="tel" defaultValue={v("telefone")} placeholder="41 99999-9999" required />
             <Erro msg={e.telefone?.[0]} />
           </div>
@@ -181,20 +181,6 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
             <Input id="cep" name="cep" inputMode="numeric" placeholder="80000-000" defaultValue={v("cep")} required />
             <Erro msg={e.cep?.[0]} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rendaMensal">Renda mensal aproximada (R$)</Label>
-            <Input
-              id="rendaMensal"
-              name="rendaMensal"
-              type="number"
-              min="1"
-              step="1"
-              placeholder="2000"
-              defaultValue={v("rendaMensal")}
-              required
-            />
-            <Erro msg={e.rendaMensal?.[0]} />
-          </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="logradouro">Rua</Label>
             <Input id="logradouro" name="logradouro" defaultValue={v("logradouro")} required />
@@ -265,7 +251,7 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
           próprios impostos.
         </p>
         <label className="flex items-start gap-2 text-sm text-areia-700">
-          <input type="checkbox" name="aceiteTermos" className="mt-1" />
+          <input type="checkbox" name="aceiteTermos" className="mt-1" required />
           <span>
             Li e aceito os{" "}
             <a href="/termos" target="_blank" rel="noreferrer" className="text-marinho-700 underline">
@@ -280,7 +266,7 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
         </label>
         <Erro msg={e.aceiteTermos?.[0]} />
         <label className="flex items-start gap-2 text-sm text-areia-700">
-          <input type="checkbox" name="consentimentoDocumentos" className="mt-1" />
+          <input type="checkbox" name="consentimentoDocumentos" className="mt-1" required />
           <span>Autorizo o envio e a guarda dos meus documentos para verificação de identidade.</span>
         </label>
         <Erro msg={e.consentimentoDocumentos?.[0]} />

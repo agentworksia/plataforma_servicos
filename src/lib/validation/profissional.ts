@@ -50,8 +50,10 @@ export const cadastroProfissionalSchema = z
       .array(z.enum(["DIARIA_PADRAO", "PASSADORIA", "POS_OBRA", "CORPORATIVA", "DOG_WALKER"]))
       .min(1, "Escolha ao menos um tipo de serviço"),
     serviceAreaIds: z.array(z.string().min(1)).min(1, "Escolha ao menos uma região"),
-    // Endereço e renda vão para o Asaas abrir a conta que recebe o repasse. Sem eles a
-    // subconta não é criada e a profissional não consegue receber.
+    // Endereço residencial: é por ele que se sabe de onde ela atende, e ele organiza a
+    // fila de ofertas por região. Não vai mais para o Asaas — a plataforma parou de abrir
+    // subconta em 03/12/2026, e com isso a renda mensal deixou de ter finalidade e saiu
+    // do cadastro. Não volte a pedi-la sem uma finalidade declarada na política.
     cep: z
       .string()
       .trim()
@@ -63,10 +65,6 @@ export const cadastroProfissionalSchema = z
     bairro: z.string().trim().min(2, "Informe o bairro").max(120),
     cidade: z.string().trim().min(2, "Informe a cidade").max(120),
     uf: z.string().trim().length(2, "UF com 2 letras").toUpperCase(),
-    rendaMensal: z.coerce
-      .number()
-      .min(1, "Informe uma renda mensal aproximada")
-      .max(1_000_000, "Valor acima do permitido"),
     repassePixTipo: z.enum(["CPF", "EMAIL", "TELEFONE", "ALEATORIA"]),
     repassePixChave: z.string().trim().min(3, "Informe a chave Pix").max(140),
     aceiteTermos: z.literal(true, { error: "É preciso aceitar os termos e a política de privacidade" }),

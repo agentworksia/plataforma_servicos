@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MARCA } from "@/lib/marca";
 
 export const metadata: Metadata = { title: "Política de Privacidade" };
 
@@ -6,46 +7,94 @@ export default function PrivacidadePage() {
   return (
     <article className="space-y-4 text-areia-700">
       <h1 className="titulo text-3xl text-marinho-900">Política de Privacidade</h1>
-      <p className="text-sm text-areia-500">Última atualização: rascunho — a ser revisado antes do lançamento.</p>
+      <p className="text-sm text-areia-500">Última atualização: 10 de dezembro de 2026.</p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Dados que coletamos</h2>
       <p>
-        Nome, e-mail, telefone e endereço para a prestação do serviço. Das profissionais, também coletamos CPF,
-        data de nascimento, foto de perfil, documento com foto, endereço residencial, renda mensal aproximada
-        e dados de repasse (chave Pix). O endereço e a renda são exigidos pela instituição de pagamento para
-        abrir a conta em nome da profissional, que é para onde o valor do serviço é creditado.
+        <strong>De quem contrata:</strong> nome, e-mail, WhatsApp e o endereço onde o serviço será
+        prestado. Para emitir a cobrança, também o CPF ou CNPJ de quem paga.
       </p>
+      <p>
+        <strong>De quem presta o serviço:</strong> nome, e-mail, WhatsApp, CPF, data de nascimento, foto de
+        perfil, documento de identidade com foto, endereço residencial e a chave Pix para o repasse.
+      </p>
+      <p>
+        O documento com foto serve para confirmar que a pessoa é quem diz ser, antes de ela entrar na casa
+        de alguém. O endereço residencial serve para sabermos de onde ela atende e organizar a fila de
+        ofertas por região. A chave Pix é o único destino do repasse: sem ela, não há como pagar o serviço
+        concluído.
+      </p>
+
+      <h2 className="mt-6 titulo-secao text-xl text-areia-900">Por que podemos usar esses dados</h2>
+      <ul className="ml-5 list-disc space-y-1">
+        <li>
+          <strong>Execução do contrato</strong> (LGPD, art. 7º, V): criar e manter a conta, intermediar o
+          agendamento, cobrar a cliente e repassar o valor à profissional.
+        </li>
+        <li>
+          <strong>Obrigação legal e fiscal</strong> (art. 7º, II): guarda de registros de acesso e das
+          informações necessárias à emissão e à comprovação das cobranças.
+        </li>
+        <li>
+          <strong>Consentimento</strong> (art. 7º, I): envio e guarda do documento de identidade, aceito
+          de forma explícita no cadastro e revogável a qualquer momento.
+        </li>
+        <li>
+          <strong>Legítimo interesse</strong> (art. 7º, IX): prevenção a fraude e apuração de incidentes
+          relatados por clientes ou profissionais.
+        </li>
+      </ul>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Com quem compartilhamos</h2>
       <p>
-        A plataforma não vende dados. Compartilhamos o mínimo necessário com fornecedores que operam a
-        infraestrutura, todos atuando como operadores de dados: a instituição de pagamento (dados de
-        identificação e endereço, para emitir cobranças e abrir a conta de recebimento), o provedor de
-        hospedagem e banco de dados, e o provedor de e-mail transacional. Dados de cartão de crédito não
-        passam pelos nossos servidores: o pagamento com cartão acontece em ambiente da própria instituição
-        de pagamento.
+        A plataforma <strong>não vende dados</strong> e não os usa para publicidade. Compartilhamos o
+        mínimo necessário com fornecedores que operam a infraestrutura, todos atuando como operadores de
+        dados: a instituição de pagamento (dados de identificação, para emitir cobranças e executar o
+        repasse Pix), o provedor de hospedagem e banco de dados, e o provedor de e-mail transacional.
       </p>
-
-      <h2 className="mt-6 titulo-secao text-xl text-areia-900">Como usamos</h2>
       <p>
-        Para intermediar os agendamentos, processar pagamentos e repasses, fazer o matching entre cliente e
-        profissional e cumprir obrigações legais e fiscais.
+        Dados de cartão de crédito <strong>não passam pelos nossos servidores</strong>: o pagamento com
+        cartão acontece em ambiente da própria instituição de pagamento.
+      </p>
+      <p>
+        A cliente vê o nome e a foto de perfil da profissional designada. A profissional vê o endereço do
+        serviço apenas depois de aceitar o atendimento — nos avisos por e-mail aparecem só bairro e cidade.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Documentos e acesso</h2>
       <p>
-        Os documentos enviados pelas profissionais são armazenados de forma privada e acessados apenas pela
-        equipe de aprovação, por meio de links temporários. O envio depende de consentimento explícito no
-        cadastro (LGPD).
+        Os documentos enviados pelas profissionais ficam em armazenamento privado e são abertos apenas pela
+        equipe de aprovação, por meio de links temporários. Não são compartilhados com clientes nem com
+        outras profissionais.
+      </p>
+
+      <h2 className="mt-6 titulo-secao text-xl text-areia-900">Por quanto tempo guardamos</h2>
+      <p>
+        Dados de conta, enquanto a conta existir. Encerrada a conta, apagamos o que não for necessário
+        manter: registros financeiros de serviços pagos ficam cinco anos, por prazo prescricional e
+        obrigação fiscal, e os documentos de identidade são apagados em até 30 dias do encerramento.
+      </p>
+
+      <h2 className="mt-6 titulo-secao text-xl text-areia-900">Cookies</h2>
+      <p>
+        Usamos apenas cookies necessários ao funcionamento: o que mantém você conectada após o login. Não
+        usamos cookies de publicidade nem de rastreamento de terceiros.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Seus direitos</h2>
       <p>
-        Você pode solicitar acesso, correção ou exclusão dos seus dados pelos canais de contato da plataforma,
-        ressalvadas as informações que precisamos manter por obrigação legal.
+        Você pode pedir acesso, correção, portabilidade ou exclusão dos seus dados, revogar o consentimento
+        do envio de documentos e saber com quem foram compartilhados. Escreva para{" "}
+        <a href={`mailto:${MARCA.contato.email}`} className="text-marinho-700 underline">
+          {MARCA.contato.email}
+        </a>{" "}
+        com o assunto “LGPD”. Respondemos em até 15 dias, ressalvadas as informações que a lei nos obriga a
+        manter. Os canais completos estão na página de{" "}
+        <a href="/contato" className="text-marinho-700 underline">
+          contato
+        </a>
+        .
       </p>
-
-      <p className="mt-8 text-sm text-areia-500">Conteúdo provisório.</p>
     </article>
   );
 }

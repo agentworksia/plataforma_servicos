@@ -34,8 +34,9 @@ export function CadastroClienteForm() {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="telefone">Telefone (com DDD)</Label>
+        <Label htmlFor="telefone">WhatsApp (com DDD)</Label>
         <Input id="telefone" name="telefone" type="tel" defaultValue={v("telefone")} autoComplete="tel" placeholder="41 99999-9999" required />
+        <p className="text-xs text-areia-500">É por aqui que avisamos sobre o seu agendamento.</p>
         <Erro msg={e.telefone?.[0]} />
       </div>
 

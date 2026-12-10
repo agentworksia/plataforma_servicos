@@ -11,4 +11,22 @@ export const MARCA = {
   simbolo: "/marca/simbolo.png",
   /** Marca completa, com PRIME DIÁRIAS. Para onde o nome não aparece de outro jeito. */
   logo: "/marca/prime-diarias.png",
+  /**
+   * Canais públicos de atendimento. Ficam aqui, e não escritos solto nas telas, porque
+   * aparecem no rodapé, na página de contato, nos avisos do painel e nos documentos
+   * legais — a política de privacidade promete "canais de contato da plataforma", e
+   * durante um tempo esses canais não existiam em lugar nenhum do site.
+   */
+  contato: {
+    email: "primediarias@gmail.com",
+    /** Só dígitos, com DDI: é o formato que o link do WhatsApp exige. */
+    whatsapp: "5541995820502",
+    whatsappExibicao: "(41) 99582-0502",
+  },
 } as const;
+
+/** Link de conversa no WhatsApp, com mensagem opcional já preenchida. */
+export function linkWhatsApp(mensagem?: string): string {
+  const base = `https://wa.me/${MARCA.contato.whatsapp}`;
+  return mensagem ? `${base}?text=${encodeURIComponent(mensagem)}` : base;
+}

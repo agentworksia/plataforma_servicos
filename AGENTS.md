@@ -199,6 +199,23 @@ Regras de negócio que não são óbvias pelo código:
   para uma cobrança órfã, o webhook só logava "cobrança desconhecida" e a cliente ficava
   paga com o serviço ainda em `AGUARDANDO_PAGAMENTO`. Aconteceu com a Mirna em 06/12/2026.
 
+- **Termos e privacidade são parte do produto, e envelhecem com ele.** Em 10/12/2026 os
+  dois descreviam um negócio morto: os termos diziam que a parte da profissional era
+  "creditada a ela" no pagamento (modelo de split, encerrado em 30/11) e a privacidade
+  justificava coletar renda e endereço para "abrir a conta em nome da profissional"
+  (subconta, encerrada em 03/12). Uma cliente pesquisou a plataforma numa IA e voltou
+  desconfiada — rótulos de "rascunho"/"provisório" em tela, sem contato e sem empresa
+  identificada. **Ao mudar o fluxo de dinheiro ou o que o cadastro pede, abra
+  `(marketing)/termos` e `(marketing)/privacidade` na mesma tarefa.** Canais públicos
+  ficam em `MARCA.contato` (`lib/marca.ts`), fonte única de rodapé, `/contato`, avisos do
+  painel e documentos.
+- **A renda mensal saiu do cadastro da profissional** (10/12/2026). Existia só para o
+  Asaas abrir subconta; sem essa finalidade, era coleta indevida (LGPD, art. 6º) e o
+  campo mais assustador do formulário para quem avalia se a plataforma é golpe. A coluna
+  `rendaMensal` segue no schema marcada como morta — ninguém a lê. O endereço residencial
+  **fica**: organiza a fila por região. A chave Pix **continua obrigatória**: é o único
+  destino do repasse.
+
 - **A chave do Asaas começa com `$`, e isso quebra arquivos `.env`.** O carregador do Next
   expande `$algo` como referência a outra variável, então a chave chega vazia e o erro é
   "PAYMENT_PROVIDER=asaas exige ASAAS_API_KEY" com o arquivo preenchido. Escapar com `\$` e

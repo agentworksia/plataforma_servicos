@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { MARCA } from "@/lib/marca";
+import { MARCA, linkWhatsApp } from "@/lib/marca";
 import { Simbolo } from "@/components/marca";
 
 const LINKS = [
   { href: "/como-funciona", label: "Como funciona" },
   { href: "/agendar", label: "Agendar um serviço" },
   { href: "/seja-profissional", label: "Trabalhar como diarista" },
+  { href: "/contato", label: "Contato" },
   { href: "/termos", label: "Termos de uso" },
   { href: "/privacidade", label: "Privacidade" },
 ];
@@ -20,9 +21,26 @@ export function SiteFooter() {
             <span className="titulo text-base">{MARCA.nome}</span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-areia-600">
-            Limpeza residencial e corporativa em {MARCA.regiao}. Você só paga depois que uma profissional
-            aceita o serviço.
+            Limpeza, passadoria, pós-obra, passeio com o cão e serviço corporativo em {MARCA.regiao}.
+            Você só paga depois que uma profissional aceita o serviço.
           </p>
+
+          {/* Sem canal visível, quem está avaliando se a plataforma é confiável não
+              tinha a quem perguntar — e a política de privacidade prometia "canais de
+              contato" que não existiam em tela nenhuma. */}
+          <div className="mt-4 space-y-1 text-sm">
+            <a
+              href={linkWhatsApp("Olá! Vim pelo site da Prime Diárias.")}
+              target="_blank"
+              rel="noreferrer"
+              className="block text-marinho-700 hover:underline"
+            >
+              WhatsApp {MARCA.contato.whatsappExibicao}
+            </a>
+            <a href={`mailto:${MARCA.contato.email}`} className="block text-marinho-700 hover:underline">
+              {MARCA.contato.email}
+            </a>
+          </div>
         </div>
 
         <nav className="grid gap-2 text-sm sm:text-right">

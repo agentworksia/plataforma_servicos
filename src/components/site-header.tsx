@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/como-funciona", label: "Como funciona" },
   { href: "/#precos", label: "Preços" },
   { href: "/seja-profissional", label: "Trabalhar conosco" },
+  { href: "/contato", label: "Contato" },
 ];
 
 export async function SiteHeader() {
