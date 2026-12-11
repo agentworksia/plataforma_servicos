@@ -138,11 +138,24 @@ Recuperação de senha é **só por e-mail** (Resend). A tela já mostra a opç�
 falta contratar provedor; quando houver, é ligar o canal em `lib/auth/recuperacao.ts`. O token vai
 em claro no link e só o hash SHA-256 fica no banco, reaproveitando `VerificationToken`.
 
-**Nenhum e-mail chega ainda**: a `RESEND_API_KEY` de produção é um placeholder (o comentário da
-variável na Vercel diz `re_placeholder`), e a do `.env` local devolve 401. Todo envio é
-`try/catch` que só loga, então a falha é silenciosa — recuperação de senha, aprovação de cadastro
-e aviso de oferta estão escritos e não entregues. Antes de dizer que e-mail funciona, confira o
-log de runtime. Os avisos para a profissional ficam em `lib/email/notificacoes.ts`.
+**E-mail funciona em produção** — conferido em 10/12/2026 no painel do Resend: `POST /emails`
+devolve 200 e a aba Emails mostra "Delivered" para destinatários reais (aprovação de cadastro,
+designação de diária, serviço concluído, aviso aos admins). A `RESEND_API_KEY` da Vercel é a
+chave real `prime-diarias-producao`, e o domínio `primediarias.com.br` está verificado (DKIM,
+SPF em `send.` e DMARC publicados no DNS). O remetente é `nao-responda@primediarias.com.br`.
+Duas ressalvas que continuam valendo:
+
+- **O comentário da variável na Vercel ainda diz `re_placeholder`, e é mentira** — sobrou da
+  criação e nunca foi apagado. Foi por ele que este arquivo afirmou por semanas que nenhum
+  e-mail chegava. Não diagnostique envio por comentário de variável: olhe o painel do Resend.
+- **A chave do `.env` local devolve 401**, então em `npm run dev` nada sai. É problema só da
+  máquina, não de produção.
+
+**Nenhum e-mail vai para a cliente.** Todos os destinatários são profissional ou admin: não
+existe template voltado ao cliente, nem o mais necessário — o aviso de que a cobrança saiu e
+tem prazo de 12 h. Em 06/12/2026 a Mirna ficou com esse prazo correndo sem ser avisada, e o
+recado teve de ir por WhatsApp na mão. Todo envio é `try/catch` que só loga, então falha nova é
+silenciosa. Os avisos para a profissional ficam em `lib/email/notificacoes.ts`.
 
 Regras de negócio que não são óbvias pelo código:
 
