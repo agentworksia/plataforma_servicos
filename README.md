@@ -17,13 +17,16 @@ npm install
 cp .env.example .env        # preencha com credenciais reais (Supabase, Resend)
 npm run db:deploy           # aplica as migrations no banco
 npm run setup:storage       # cria os buckets 'documentos' e 'perfil' (privados)
-npm run db:seed             # configs, regiões, tabela de preços e usuários demo
+npm run db:seed             # configs, regiões e tabela de preços (+ usuários demo se local)
 npm run dev
 ```
 
 Abra <http://localhost:3000>.
 
-Usuários de demonstração (senha `senha12345`): `admin@`, `cliente@`, `profissional@plataforma.local`.
+Os usuários de demonstração (`cliente@` e 3 diaristas) só são criados quando você define a
+variável `SEED_DEMO_PASSWORD` **e** o `DATABASE_URL` aponta para `localhost`/`127.0.0.1` — essa é
+a senha deles. Sem a variável, `npm run db:seed` aplica só configs e preços e não cria nenhuma
+conta. **Nenhuma conta ADMIN nasce de script**; crie a sua manualmente no banco.
 
 ## Variáveis de ambiente
 

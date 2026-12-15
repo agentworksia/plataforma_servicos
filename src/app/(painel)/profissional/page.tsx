@@ -48,6 +48,7 @@ export default async function ProfissionalPage() {
     select: { id: true, status: true },
   });
   const aviso = perfil ? AVISO[perfil.status] : null;
+  const contaAtiva = perfil?.status === "APROVADA";
 
   const hoje = hojeEmBrasilia();
   const agoraMin = minutosAgoraEmBrasilia();
@@ -229,7 +230,12 @@ export default async function ProfissionalPage() {
 
       <div className="space-y-3">
         <h2 className="font-semibold text-areia-900">Ofertas pendentes</h2>
-        {ofertas.length === 0 ? (
+        {!contaAtiva ? (
+          <EmptyState
+            titulo="Ofertas pausadas"
+            descricao="Enquanto a conta não estiver ativa, você não recebe nem aceita ofertas de serviço."
+          />
+        ) : ofertas.length === 0 ? (
           <EmptyState titulo="Sem ofertas no momento" descricao="Quando um serviço combinar com seu perfil e agenda, aparece aqui." />
         ) : (
           <ul className="space-y-3">

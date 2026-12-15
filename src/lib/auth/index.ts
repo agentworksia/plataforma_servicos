@@ -10,7 +10,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // O adapter fica pronto para provedores OAuth/e-mail no futuro. Com Credentials + JWT
   // a sessão não toca o banco a cada request.
   adapter: PrismaAdapter(db as never),
-  session: { strategy: "jwt" },
   trustHost: true,
   pages: { signIn: "/login" },
   providers: [
@@ -27,13 +26,38 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const ok = await bcrypt.compare(senha, user.passwordHash);
         if (!ok) return null;
 
-        return { id: user.id, name: user.name, email: user.email, role: user.role };
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          senhaAlteradaEm: user.senhaAlteradaEm,
+        };
       },
     }),
   ],
+  // Explícito e curto: 7 dias em vez do padrão de 30. Reemitido a cada uso.
+  session: { strategy: "jwt", maxAge: 60 * 60 * 24 * 7 },
   callbacks: {
-    jwt({ token, user }) {
-      if (user) token.role = (user as { role: Role }).role;
+    async jwt({ token, user }) {
+      if (user) {
+        const u = user as { role: Role; senhaAlteradaEm?: Date | null };
+        token.role = u.role;
+        token.pwdAt = u.senhaAlteradaEm ? u.senhaAlteradaEm.getTime() : 0;
+        return token;
+      }
+      // Chamadas seguintes: confere no banco se a senha mudou desde que o token foi emitido.
+      // Com estratégia JWT o deleteMany de sessão não derruba nada; esta checagem é o que
+      // realmente encerra o acesso antigo depois de um reset ou troca de senha.
+      if (token.sub) {
+        const atual = await db.user.findUnique({
+          where: { id: token.sub },
+          select: { senhaAlteradaEm: true },
+        });
+        if (!atual) return null; // conta removida → token inválido
+        const atualMs = atual.senhaAlteradaEm ? atual.senhaAlteradaEm.getTime() : 0;
+        if ((token.pwdAt ?? 0) !== atualMs) return null; // senha trocada → derruba a sessão
+      }
       return token;
     },
     session({ session, token }) {

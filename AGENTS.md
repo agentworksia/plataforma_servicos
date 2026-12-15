@@ -126,7 +126,7 @@ A paleta sai do logo — qualquer cor nova precisa sair dele também, não de es
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:migrate` | cria/aplica migration (dev) |
 | `npm run db:deploy` | aplica migrations (produção) |
-| `npm run db:seed` | reaplica configs, regiões e a tabela de preços; cria admin, cliente e 3 diaristas demo com histórico (senha `senha12345`) |
+| `npm run db:seed` | reaplica configs, regiões e a tabela de preços. Cria cliente e 3 diaristas demo com histórico **só** se `SEED_DEMO_PASSWORD` estiver definida e `DATABASE_URL` for local (essa é a senha deles); nunca cria ADMIN |
 | `npm run db:studio` | Prisma Studio |
 
 ## Estado atual

@@ -122,11 +122,15 @@ export async function redefinirSenha(
 
   await db.user.update({
     where: { id: user.id },
-    data: { passwordHash: await bcrypt.hash(parsed.data.senha, 10) },
+    data: {
+      passwordHash: await bcrypt.hash(parsed.data.senha, 10),
+      // Carimbo que invalida todo JWT emitido antes deste instante (ver callback em auth/index.ts).
+      senhaAlteradaEm: new Date(),
+    },
   });
   // Token é de uso único; some assim que a senha troca.
   await db.verificationToken.deleteMany({ where: { identifier: registro.identifier } });
-  // Derruba sessões antigas: quem trocou a senha espera que o acesso anterior caia.
+  // Sessões em banco (OAuth/e-mail no futuro) também caem; com JWT quem derruba é o carimbo acima.
   await db.session.deleteMany({ where: { userId: user.id } });
 
   return {};

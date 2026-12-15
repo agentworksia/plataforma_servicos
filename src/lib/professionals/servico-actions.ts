@@ -10,11 +10,14 @@ import type { PaymentStatus } from "@/generated/prisma/enums";
 
 export type ServicoState = { erro?: string } | undefined;
 
-async function perfilId(): Promise<string> {
+async function perfil(): Promise<{ id: string; status: string }> {
   const user = await requireRole("PROFISSIONAL");
-  const p = await db.professionalProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
+  const p = await db.professionalProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true, status: true },
+  });
   if (!p) throw new Error("Perfil de profissional não encontrado.");
-  return p.id;
+  return p;
 }
 
 /** Dia do serviço em Brasília, comparado com hoje. `Booking.data` é date-only em UTC. */
@@ -29,7 +32,11 @@ const PAGO: PaymentStatus[] = ["PAGO_RETIDO", "LIBERADO"];
 export async function iniciarServico(_prev: ServicoState, formData: FormData): Promise<ServicoState> {
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return { erro: "Serviço inválido." };
-  const professionalId = await perfilId();
+  const { id: professionalId, status } = await perfil();
+  // Não despacha conta suspensa/reprovada para a casa da cliente.
+  if (status !== "APROVADA") {
+    return { erro: "Sua conta não está ativa no momento. Fale com a plataforma." };
+  }
 
   const b = await db.booking.findFirst({
     where: { id: bookingId, professionalId },
@@ -55,7 +62,9 @@ export async function iniciarServico(_prev: ServicoState, formData: FormData): P
 export async function concluirServico(_prev: ServicoState, formData: FormData): Promise<ServicoState> {
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return { erro: "Serviço inválido." };
-  const professionalId = await perfilId();
+  // Concluir NÃO é bloqueado por suspensão: negar fecharia a porta de pagamento de um
+  // serviço já designado e pago que ela de fato executou. O repasse ainda passa pelo admin.
+  const { id: professionalId } = await perfil();
 
   const b = await db.booking.findFirst({
     where: { id: bookingId, professionalId },

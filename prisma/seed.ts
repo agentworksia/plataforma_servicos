@@ -30,16 +30,25 @@ async function main() {
 
   await aplicarTabelaDePrecos(db);
 
-  // --- Usuários de demonstração (apenas para desenvolvimento) -------------
-  const senhaHash = await bcrypt.hash("senha12345", 10);
+  // --- Usuários de demonstração (somente desenvolvimento) ------------------
+  // Nenhuma conta privilegiada nasce de script. O bloco abaixo só roda quando
+  // SEED_DEMO_PASSWORD está definida e o banco é local — assim `npm run db:seed`
+  // apontado para produção aplica só settings + preços, e nada mais.
+  const senhaDemo = process.env.SEED_DEMO_PASSWORD;
+  if (!senhaDemo) {
+    console.log("Seed concluído: configurações e tabela de preços aplicadas (sem dados demo).");
+    return;
+  }
 
-  await db.user.upsert({
-    where: { email: "admin@plataforma.local" },
-    create: { email: "admin@plataforma.local", name: "Admin", role: "ADMIN", passwordHash: senhaHash },
-    // A senha do admin NÃO é reescrita: essa conta existe em produção e a senha de
-    // demonstração já foi trocada. Rodar o seed para reaplicar preços não pode derrubá-la.
-    update: { role: "ADMIN" },
-  });
+  const urlAtual = process.env.DATABASE_URL ?? process.env.DIRECT_URL ?? "";
+  if (!/@(localhost|127\.0\.0\.1)([:/]|$)/.test(urlAtual)) {
+    throw new Error(
+      "SEED_DEMO_PASSWORD está definida, mas DATABASE_URL não aponta para localhost/127.0.0.1. " +
+        "O bloco de demonstração cria contas de teste e não pode rodar contra um banco remoto.",
+    );
+  }
+
+  const senhaHash = await bcrypt.hash(senhaDemo, 10);
 
   const cliente = await db.user.upsert({
     where: { email: "cliente@plataforma.local" },
@@ -157,8 +166,8 @@ async function main() {
   }
 
   console.log(
-    "Seed concluído: configurações, regiões, tabela de preços (4h 160 / 6h 220 / 8h 300), " +
-      "admin, cliente e 3 diaristas demo com histórico. Senha de todos: senha12345.",
+    "Seed concluído: configurações, tabela de preços (4h 160 / 6h 220 / 8h 300), " +
+      "cliente e 3 diaristas demo com histórico. Senha: a de SEED_DEMO_PASSWORD.",
   );
 }
 

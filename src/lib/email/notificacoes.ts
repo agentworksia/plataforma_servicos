@@ -17,10 +17,23 @@ import { formatBRL, formatData, formatDuracao, formatInstante, minutosParaHora }
 const COR_MARCA = "#14355c";
 const COR_URGENTE = "#b4530f";
 
+// Dado vindo do usuário (nome escolhido no cadastro, bairro digitado no endereço) entra no
+// corpo HTML do e-mail. Sem escapar, um cadastro com markup no nome vira phishing assinado
+// pelo nosso domínio verificado, enviado aos admins. Escapa nos pontos de interpolação; o
+// HTML fixo dos helpers (<strong>, <table>…) continua intacto.
+function esc(valor: string): string {
+  return valor
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function layout(corpo: string, acao?: { texto: string; url: string }): string {
   const botao = acao
     ? `<p style="margin:28px 0 8px">
-    <a href="${acao.url}" style="display:inline-block;background:${COR_MARCA};color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">${acao.texto}</a>
+    <a href="${esc(acao.url)}" style="display:inline-block;background:${COR_MARCA};color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">${acao.texto}</a>
   </p>`
     : "";
   return `<div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:520px;margin:0 auto;color:#2b2724;line-height:1.6">
@@ -47,7 +60,7 @@ function tabelaDoServico(b: ServicoParaEmail, extras: string = ""): string {
   return `<table style="margin:18px 0;border-collapse:collapse;font-size:15px">
   ${linha("Serviço", `<strong>${LABEL_SERVICO[b.tipoServico] ?? "Serviço"}</strong>`)}
   ${linha("Quando", `${formatData(b.data)}, ${minutosParaHora(b.inicioMin)} às ${fim} (${formatDuracao(b.duracaoMinutos)})`)}
-  ${linha("Onde", `${b.address.bairro}, ${b.address.cidade}`)}
+  ${linha("Onde", `${esc(b.address.bairro)}, ${esc(b.address.cidade)}`)}
   ${extras}
 </table>`;
 }
@@ -58,7 +71,7 @@ function podeEnviar(): boolean {
 
 const painel = () => `${env.NEXT_PUBLIC_APP_URL}/profissional`;
 const painelAdmin = () => `${env.NEXT_PUBLIC_APP_URL}/admin/agendamentos`;
-const primeiroNome = (nome: string | null) => (nome ?? "").trim().split(/\s+/)[0] || "Olá";
+const primeiroNome = (nome: string | null) => esc((nome ?? "").trim().split(/\s+/)[0] || "Olá");
 
 async function enviar(para: string | string[], assunto: string, html: string) {
   const { enviarEmail } = await import("@/lib/email");
@@ -220,8 +233,8 @@ export async function avisarAdminsDoBooking(
 
     const extras = [
       linha("Status", STATUS_BOOKING[b.status].label),
-      linha("Cliente", `${b.client.user.name ?? "—"} (${b.client.user.email})`),
-      linha("Profissional", b.professional?.user.name ?? "— sem profissional —"),
+      linha("Cliente", `${esc(b.client.user.name ?? "—")} (${esc(b.client.user.email)})`),
+      linha("Profissional", esc(b.professional?.user.name ?? "— sem profissional —")),
       linha("Valor", `${formatBRL(b.valorTotal)} (repasse ${formatBRL(b.repasseProfissional)})`),
       linha("Pagamento", b.payment ? b.payment.status : "sem cobrança"),
     ].join("\n  ");

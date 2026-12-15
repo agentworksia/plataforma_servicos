@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { env } from "@/lib/env";
+import { atribuirProximaDaFila } from "@/lib/matching";
 
 export type AcaoState = { erro?: string } | undefined;
 
@@ -47,6 +48,29 @@ async function mudarStatus(
     // que o repasse sai por Pix na chave pessoal dela, a subconta não tem uso nenhum no
     // fluxo de dinheiro. O que ela precisa ter é a chave Pix, e o cadastro já exige.
     await notificarAprovacao(profileId);
+  }
+
+  // Suspender/reprovar não pode deixar oferta pendente de pé: a janela da oferta
+  // atravessaria a suspensão e ela ainda pegaria a diária. Expira as pendentes e
+  // reoferece cada serviço ainda sem profissional para a próxima da fila.
+  if (data.status === "SUSPENSA" || data.status === "REPROVADA") {
+    const pendentes = await db.bookingOffer.findMany({
+      where: { professionalId: profileId, status: "PENDENTE" },
+      select: { bookingId: true },
+    });
+    if (pendentes.length > 0) {
+      await db.bookingOffer.updateMany({
+        where: { professionalId: profileId, status: "PENDENTE" },
+        data: { status: "EXPIRADA", respondidoEm: new Date() },
+      });
+      for (const { bookingId } of pendentes) {
+        try {
+          await atribuirProximaDaFila(bookingId);
+        } catch (err) {
+          console.error("[admin] refila após suspensão falhou", bookingId, err);
+        }
+      }
+    }
   }
   revalidatePath("/admin/profissionais");
   revalidatePath(`/admin/profissionais/${profileId}`);

@@ -85,7 +85,9 @@ export default async function SerieDetalhePage({ params }: { params: Promise<{ i
       {serie.ativo && temFuturas && (
         <div className="rounded-xl border border-areia-200 p-4">
           <p className="text-sm text-areia-600">
-            Cancelar a série encerra as ocorrências futuras ainda não realizadas e reembolsa o que já foi pago.
+            Cancelar a série encerra as ocorrências futuras ainda não realizadas. As que estiverem
+            dentro do prazo de cancelamento sem custo são reembolsadas; as que já estão em cima da
+            hora seguem a mesma política de uma diária avulsa e não têm estorno.
           </p>
           <div className="mt-3">
             <ActionForm

@@ -132,6 +132,10 @@ model User {
   telefone     String?
   passwordHash String?
 
+  // Carimbo da última troca de senha. Vai no JWT no login; o callback de sessão derruba
+  // qualquer token emitido antes deste instante — é o que faz o reset encerrar sessões.
+  senhaAlteradaEm DateTime?
+
   aceiteTermosEm      DateTime?
   aceitePrivacidadeEm DateTime?
 

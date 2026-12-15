@@ -49,3 +49,7 @@ next-env.d.ts
 /.windsurf
 /.claude
 /skills-lock.json
+
+# relatorios de seguranca (repo publico: lista de falhas abertas nao entra no historico)
+/SEGURANCA-ACHADOS.md
+/CLAUDE-SECURITY-*/
