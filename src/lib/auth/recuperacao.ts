@@ -60,9 +60,13 @@ export async function solicitarRecuperacao(
   // e-mail da vítima e **bloquearia a recuperação dela**. Ao estourar, responde o MESMO
   // "enviado" neutro — não revela se a conta existe nem que houve limite.
   const ip = await ipDoPedido();
+  const emailKey = email.toLowerCase();
   const porIp = await dentroDoLimite("recuperacao-ip", ip, 5, "15 m");
-  const porEmailIp = await dentroDoLimite("recuperacao-email-ip", `${email.toLowerCase()}|${ip}`, 3, "1 h");
-  if (!porIp || !porEmailIp) {
+  const porEmailIp = await dentroDoLimite("recuperacao-email-ip", `${emailKey}|${ip}`, 3, "1 h");
+  // Balde global por destinatário (5/h): cap de e-mails para aquela caixa venha de onde vier,
+  // contra bombing distribuído. Suave para não negar a recuperação da vítima no uso normal.
+  const porEmail = await dentroDoLimite("recuperacao-email", emailKey, 5, "1 h");
+  if (!porIp || !porEmailIp || !porEmail) {
     return { enviado: true, email };
   }
 

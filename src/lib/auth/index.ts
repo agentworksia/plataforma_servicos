@@ -24,13 +24,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Rate limit AQUI, não só na server action de login: todo caminho que chega ao
         // bcrypt passa por authorize (inclusive /api/auth/callback/credentials direto).
-        // Por IP (trava o volume de um atacante) e por e-mail+IP (throttle por conta sem
-        // trancar a vítima: a chave inclui o IP, então o atacante enche só o próprio balde).
+        // Defesa em camadas:
+        //  - por IP (10/min): trava o volume de um atacante de uma origem;
+        //  - por e-mail+IP (5/15min): throttle estrito por conta de uma origem, sem trancar
+        //    a vítima (a chave inclui o IP, então o atacante enche só o próprio balde);
+        //  - por e-mail global (30/h): balde largo e suave que pega o bruteforce distribuído
+        //    (muitos IPs numa conta só) sem travar a vítima no uso normal.
         const ip = ipDeHeaders(request.headers);
         const emailKey = email.toLowerCase();
         const okIp = await dentroDoLimite("login-ip", ip, 10, "1 m");
         const okEmailIp = await dentroDoLimite("login-email-ip", `${emailKey}|${ip}`, 5, "15 m");
-        if (!okIp || !okEmailIp) return null;
+        const okEmail = await dentroDoLimite("login-email", emailKey, 30, "1 h");
+        if (!okIp || !okEmailIp || !okEmail) return null;
 
         const user = await db.user.findUnique({ where: { email } });
         if (!user?.passwordHash) return null;
