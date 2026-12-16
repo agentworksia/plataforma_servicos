@@ -4,6 +4,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { loginSchema } from "@/lib/validation/auth";
+import { dentroDoLimite, ipDeHeaders } from "@/lib/rate-limit";
 import type { Role } from "@/generated/prisma/enums";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -15,11 +16,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       credentials: { email: {}, senha: {} },
-      authorize: async (raw) => {
+      authorize: async (raw, request) => {
         const parsed = loginSchema.safeParse(raw);
         if (!parsed.success) return null;
 
         const { email, senha } = parsed.data;
+
+        // Rate limit AQUI, não só na server action de login: todo caminho que chega ao
+        // bcrypt passa por authorize (inclusive /api/auth/callback/credentials direto).
+        // Por IP (trava o volume de um atacante) e por e-mail+IP (throttle por conta sem
+        // trancar a vítima: a chave inclui o IP, então o atacante enche só o próprio balde).
+        const ip = ipDeHeaders(request.headers);
+        const emailKey = email.toLowerCase();
+        const okIp = await dentroDoLimite("login-ip", ip, 10, "1 m");
+        const okEmailIp = await dentroDoLimite("login-email-ip", `${emailKey}|${ip}`, 5, "15 m");
+        if (!okIp || !okEmailIp) return null;
+
         const user = await db.user.findUnique({ where: { email } });
         if (!user?.passwordHash) return null;
 

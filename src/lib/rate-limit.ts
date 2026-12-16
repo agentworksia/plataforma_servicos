@@ -57,10 +57,14 @@ export async function dentroDoLimite(
   }
 }
 
-/** IP do pedido, lido dos headers que a Vercel preenche. */
-export async function ipDoPedido(): Promise<string> {
-  const h = await headers();
+/** IP a partir de um objeto Headers (ex.: o `request` do authorize do Auth.js). */
+export function ipDeHeaders(h: Headers): string {
   const fwd = h.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0]!.trim();
   return h.get("x-real-ip") ?? "desconhecido";
+}
+
+/** IP do pedido, lido dos headers que a Vercel preenche (para server actions). */
+export async function ipDoPedido(): Promise<string> {
+  return ipDeHeaders(await headers());
 }

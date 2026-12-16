@@ -36,13 +36,8 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     return { error: "Preencha e-mail e senha." };
   }
 
-  // Brute force: limita por IP e por e-mail. Sem isto, senha ilimitada no /login.
-  const ip = await ipDoPedido();
-  const porIp = await dentroDoLimite("login-ip", ip, 10, "1 m");
-  const porEmail = await dentroDoLimite("login-email", parsed.data.email.toLowerCase(), 5, "15 m");
-  if (!porIp || !porEmail) {
-    return { error: MSG_LIMITE };
-  }
+  // O rate limit do login fica no authorize() (lib/auth/index.ts), porque é o único ponto
+  // por onde TODO caminho de login passa — inclusive /api/auth/callback/credentials direto.
 
   try {
     await signIn("credentials", { ...parsed.data, redirect: false });

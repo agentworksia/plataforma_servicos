@@ -55,12 +55,14 @@ export async function solicitarRecuperacao(
 
   const { email } = parsed.data;
 
-  // E-mail bombing e negação de recuperação (P1-2): sem teto, cada request manda um e-mail e
-  // invalida o link anterior. Limita por IP e por e-mail. Ao estourar, responde o MESMO
-  // "enviado" neutro — não entrega nem revela se a conta existe nem que houve limite.
-  const porIp = await dentroDoLimite("recuperacao-ip", await ipDoPedido(), 5, "15 m");
-  const porEmail = await dentroDoLimite("recuperacao-email", email.toLowerCase(), 3, "1 h");
-  if (!porIp || !porEmail) {
+  // E-mail bombing (P1-2): sem teto, cada request manda um e-mail. Limita por IP e por
+  // e-mail+IP — a chave inclui o IP de propósito, senão um atacante esgotaria o balde do
+  // e-mail da vítima e **bloquearia a recuperação dela**. Ao estourar, responde o MESMO
+  // "enviado" neutro — não revela se a conta existe nem que houve limite.
+  const ip = await ipDoPedido();
+  const porIp = await dentroDoLimite("recuperacao-ip", ip, 5, "15 m");
+  const porEmailIp = await dentroDoLimite("recuperacao-email-ip", `${email.toLowerCase()}|${ip}`, 3, "1 h");
+  if (!porIp || !porEmailIp) {
     return { enviado: true, email };
   }
 
@@ -71,8 +73,10 @@ export async function solicitarRecuperacao(
     const token = randomBytes(32).toString("hex");
     const identifier = `${PREFIXO}${email}`;
 
-    // Um pedido invalida os anteriores.
-    await db.verificationToken.deleteMany({ where: { identifier } });
+    // NÃO apaga os tokens anteriores: fazer isso deixava um atacante cancelar o link que a
+    // vítima está usando (negação de recuperação). Cada link é de uso único — some quando a
+    // senha troca (redefinirSenha apaga todos do identifier) — e expira em 60 min de qualquer
+    // forma. Vários links válidos ao mesmo tempo não são problema; cancelar o da vítima era.
     await db.verificationToken.create({
       data: {
         identifier,
