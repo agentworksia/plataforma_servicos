@@ -30,14 +30,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         //  - por IP (10/min): volume de uma origem;
         //  - por e-mail+IP (5/15min): foco numa conta a partir de uma origem.
         // Não existe balde HARD só por e-mail: ele seria DoS de lockout — um atacante
-        // encheria o balde e a dona não entraria nem com a senha certa. A senha correta
-        // SEMPRE passa (abaixo); o bruteforce distribuído só é CONTADO (login-email-fail),
-        // nunca vira bloqueio da senha válida.
+        // encheria o balde e a dona não entraria nem com a senha certa. O controle por conta
+        // é um ATRASO progressivo (abaixo), não um bloqueio: a senha correta sempre passa.
         const ip = ipDeHeaders(request.headers);
         const emailKey = email.toLowerCase();
         const okIp = await dentroDoLimite("login-ip", ip, 10, "1 m");
         const okEmailIp = await dentroDoLimite("login-email-ip", `${emailKey}|${ip}`, 5, "15 m");
         if (!okIp || !okEmailIp) return null;
+
+        // Controle por conta, contado ANTES do bcrypt (30/h por e-mail). Ao estourar NÃO
+        // negamos — negar trancaria a dona mesmo com a senha certa, o DoS de lockout que as
+        // revisões 1 e 3 barraram. Em vez disso atrasamos ~1s: a senha correta ainda entra
+        // (só espera) e o bruteforce distribuído perde velocidade. CAPTCHA/proof-of-work
+        // seriam mais fortes, mas fora do escopo e com risco próprio de self-DoS (conexões
+        // presas). O atraso só dispara passando de 30 tentativas/h numa conta, raro no uso real.
+        const okConta = await dentroDoLimite("login-email-fail", emailKey, 30, "1 h");
+        if (!okConta) await new Promise((r) => setTimeout(r, 1000));
 
         const user = await db.user.findUnique({ where: { email } });
         const ok = !!user?.passwordHash && (await bcrypt.compare(senha, user.passwordHash));
@@ -51,10 +59,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             senhaAlteradaEm: user.senhaAlteradaEm,
           };
         }
-
-        // Só FALHA conta no balde global por e-mail (30/h): registra bruteforce distribuído
-        // (muitos IPs numa conta) sem jamais barrar a senha certa, que já retornou acima.
-        await dentroDoLimite("login-email-fail", emailKey, 30, "1 h");
         return null;
       },
     }),

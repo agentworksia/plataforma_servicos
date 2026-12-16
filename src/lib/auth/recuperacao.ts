@@ -76,13 +76,20 @@ export async function solicitarRecuperacao(
 
   // Responde igual existindo ou não a conta: senão a tela vira um verificador de cadastro.
   if (user) {
-    const token = randomBytes(32).toString("hex");
     const identifier = `${PREFIXO}${email}`;
 
-    // NÃO apaga os tokens anteriores: fazer isso deixava um atacante cancelar o link que a
-    // vítima está usando (negação de recuperação). Cada link é de uso único — some quando a
-    // senha troca (redefinirSenha apaga todos do identifier) — e expira em 60 min de qualquer
-    // forma. Vários links válidos ao mesmo tempo não são problema; cancelar o da vítima era.
+    // Cap de tokens ATIVOS por identifier (≤3). Como cada token criado manda e-mail para a
+    // PRÓPRIA dona, isto limita o bombing e ainda garante que ela tem link usável. NÃO apaga
+    // nenhum token (sem eviction — apagar deixava um atacante cancelar o link que a vítima
+    // está usando): só deixa de criar o 4º. Com validade de 60 min, equivale a ~3/h por e-mail.
+    const ativos = await db.verificationToken.count({
+      where: { identifier, expires: { gt: new Date() } },
+    });
+    if (ativos >= 3) return { enviado: true, email };
+
+    const token = randomBytes(32).toString("hex");
+    // Cada link é de uso único — some quando a senha troca (redefinirSenha apaga todos do
+    // identifier) — e expira em 60 min. Vários links válidos ao mesmo tempo não são problema.
     await db.verificationToken.create({
       data: {
         identifier,
