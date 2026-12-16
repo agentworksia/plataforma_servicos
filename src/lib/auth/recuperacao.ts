@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
 import { redefinirSenhaSchema, solicitarRecuperacaoSchema } from "@/lib/validation/auth";
+import { dentroDoLimite, ipDoPedido } from "@/lib/rate-limit";
 
 const VALIDADE_MINUTOS = 60;
 const PREFIXO = "recuperacao:";
@@ -53,6 +54,16 @@ export async function solicitarRecuperacao(
   }
 
   const { email } = parsed.data;
+
+  // E-mail bombing e negação de recuperação (P1-2): sem teto, cada request manda um e-mail e
+  // invalida o link anterior. Limita por IP e por e-mail. Ao estourar, responde o MESMO
+  // "enviado" neutro — não entrega nem revela se a conta existe nem que houve limite.
+  const porIp = await dentroDoLimite("recuperacao-ip", await ipDoPedido(), 5, "15 m");
+  const porEmail = await dentroDoLimite("recuperacao-email", email.toLowerCase(), 3, "1 h");
+  if (!porIp || !porEmail) {
+    return { enviado: true, email };
+  }
+
   const user = await db.user.findUnique({ where: { email }, select: { id: true, name: true } });
 
   // Responde igual existindo ou não a conta: senão a tela vira um verificador de cadastro.
