@@ -24,32 +24,38 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Rate limit AQUI, não só na server action de login: todo caminho que chega ao
         // bcrypt passa por authorize (inclusive /api/auth/callback/credentials direto).
-        // Defesa em camadas:
-        //  - por IP (10/min): trava o volume de um atacante de uma origem;
-        //  - por e-mail+IP (5/15min): throttle estrito por conta de uma origem, sem trancar
-        //    a vítima (a chave inclui o IP, então o atacante enche só o próprio balde);
-        //  - por e-mail global (30/h): balde largo e suave que pega o bruteforce distribuído
-        //    (muitos IPs numa conta só) sem travar a vítima no uso normal.
+        //
+        // Dois baldes HARD, ambos incluindo o IP do atacante — por isso limitam o volume
+        // de uma origem sem nunca trancar a dona da conta a partir do IP dela:
+        //  - por IP (10/min): volume de uma origem;
+        //  - por e-mail+IP (5/15min): foco numa conta a partir de uma origem.
+        // Não existe balde HARD só por e-mail: ele seria DoS de lockout — um atacante
+        // encheria o balde e a dona não entraria nem com a senha certa. A senha correta
+        // SEMPRE passa (abaixo); o bruteforce distribuído só é CONTADO (login-email-fail),
+        // nunca vira bloqueio da senha válida.
         const ip = ipDeHeaders(request.headers);
         const emailKey = email.toLowerCase();
         const okIp = await dentroDoLimite("login-ip", ip, 10, "1 m");
         const okEmailIp = await dentroDoLimite("login-email-ip", `${emailKey}|${ip}`, 5, "15 m");
-        const okEmail = await dentroDoLimite("login-email", emailKey, 30, "1 h");
-        if (!okIp || !okEmailIp || !okEmail) return null;
+        if (!okIp || !okEmailIp) return null;
 
         const user = await db.user.findUnique({ where: { email } });
-        if (!user?.passwordHash) return null;
+        const ok = !!user?.passwordHash && (await bcrypt.compare(senha, user.passwordHash));
 
-        const ok = await bcrypt.compare(senha, user.passwordHash);
-        if (!ok) return null;
+        if (ok && user) {
+          return {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            senhaAlteradaEm: user.senhaAlteradaEm,
+          };
+        }
 
-        return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          senhaAlteradaEm: user.senhaAlteradaEm,
-        };
+        // Só FALHA conta no balde global por e-mail (30/h): registra bruteforce distribuído
+        // (muitos IPs numa conta) sem jamais barrar a senha certa, que já retornou acima.
+        await dentroDoLimite("login-email-fail", emailKey, 30, "1 h");
+        return null;
       },
     }),
   ],
