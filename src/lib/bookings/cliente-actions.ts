@@ -5,8 +5,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
-import { payments } from "@/lib/payments";
 import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
+import { cancelarComPolitica } from "@/lib/bookings/cancelamento";
 
 export type BookingClienteState = { erro?: string } | undefined;
 
@@ -25,7 +25,7 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
 
   const b = await db.booking.findFirst({
     where: { id: bookingId, clientId },
-    select: { status: true, data: true, inicioMin: true, payment: { select: { id: true, status: true, providerId: true, valor: true } } },
+    select: { id: true, status: true, data: true, inicioMin: true, payment: { select: { id: true, status: true, providerId: true, valor: true } } },
   });
   if (!b) return { erro: "Agendamento não encontrado." };
   if (b.status !== "AGUARDANDO_PROFISSIONAL" && b.status !== "AGENDADO") {
@@ -33,33 +33,10 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
   }
 
   const prazoHoras = await getSettingNumber("PRAZO_CANCELAMENTO_SEM_CUSTO_HORAS", 24);
-  const inicioServico = b.data.getTime() + b.inicioMin * 60_000;
-  const semCusto = inicioServico - Date.now() > prazoHoras * 3_600_000;
-
-  if (semCusto && b.payment?.status === "PAGO_RETIDO") {
-    try {
-      if (b.payment.providerId) await payments.reembolsar(b.payment.providerId);
-    } catch (err) {
-      console.error("[cancelamento] reembolso falhou", err);
-    }
-    await db.payment.update({
-      where: { id: b.payment.id },
-      data: { status: "REEMBOLSADO", reembolsadoEm: new Date(), valorReembolsado: b.payment.valor },
-    });
-  }
-
-  await db.booking.update({
-    where: { id: bookingId },
-    data: {
-      status: "CANCELADO",
-      canceladoEm: new Date(),
-      canceladoPor: "CLIENTE",
-      motivoCancelamento: motivo ?? (semCusto ? "Cancelado pelo cliente (sem custo)" : "Cancelado pelo cliente (fora do prazo)"),
-    },
-  });
-  await db.bookingOffer.updateMany({
-    where: { bookingId, status: "PENDENTE" },
-    data: { status: "EXPIRADA", respondidoEm: new Date() },
+  const { semCusto } = await cancelarComPolitica(b, {
+    prazoHoras,
+    canceladoPor: "CLIENTE",
+    motivo: motivo ?? undefined,
   });
 
   await avisarAdminsDoBooking(

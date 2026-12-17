@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
 import { redefinirSenhaSchema, solicitarRecuperacaoSchema } from "@/lib/validation/auth";
+import { dentroDoLimite, ipDoPedido } from "@/lib/rate-limit";
 
 const VALIDADE_MINUTOS = 60;
 const PREFIXO = "recuperacao:";
@@ -53,15 +54,42 @@ export async function solicitarRecuperacao(
   }
 
   const { email } = parsed.data;
+
+  // E-mail bombing (P1-2): sem teto, cada request manda um e-mail. Limita por IP e por
+  // e-mail+IP — a chave inclui o IP de propósito, senão um atacante esgotaria o balde do
+  // e-mail da vítima e **bloquearia a recuperação dela**. Ao estourar, responde o MESMO
+  // "enviado" neutro — não revela se a conta existe nem que houve limite.
+  const ip = await ipDoPedido();
+  const emailKey = email.toLowerCase();
+  const porIp = await dentroDoLimite("recuperacao-ip", ip, 5, "15 m");
+  const porEmailIp = await dentroDoLimite("recuperacao-email-ip", `${emailKey}|${ip}`, 3, "1 h");
+  // Os dois baldes incluem o IP de propósito. NÃO existe balde HARD só por e-mail: ele seria
+  // negação de recuperação — um atacante o encheria e a DONA da conta deixaria de receber o
+  // link dela. Resenviar o token existente para deduplicar também não dá: o banco guarda só o
+  // hash, não o token em claro. Então o teto de bombing é por IP; a resposta é sempre o mesmo
+  // "enviado" neutro — não revela se a conta existe nem que houve limite.
+  if (!porIp || !porEmailIp) {
+    return { enviado: true, email };
+  }
+
   const user = await db.user.findUnique({ where: { email }, select: { id: true, name: true } });
 
   // Responde igual existindo ou não a conta: senão a tela vira um verificador de cadastro.
   if (user) {
-    const token = randomBytes(32).toString("hex");
     const identifier = `${PREFIXO}${email}`;
 
-    // Um pedido invalida os anteriores.
-    await db.verificationToken.deleteMany({ where: { identifier } });
+    // Cap de tokens ATIVOS por identifier (≤3). Como cada token criado manda e-mail para a
+    // PRÓPRIA dona, isto limita o bombing e ainda garante que ela tem link usável. NÃO apaga
+    // nenhum token (sem eviction — apagar deixava um atacante cancelar o link que a vítima
+    // está usando): só deixa de criar o 4º. Com validade de 60 min, equivale a ~3/h por e-mail.
+    const ativos = await db.verificationToken.count({
+      where: { identifier, expires: { gt: new Date() } },
+    });
+    if (ativos >= 3) return { enviado: true, email };
+
+    const token = randomBytes(32).toString("hex");
+    // Cada link é de uso único — some quando a senha troca (redefinirSenha apaga todos do
+    // identifier) — e expira em 60 min. Vários links válidos ao mesmo tempo não são problema.
     await db.verificationToken.create({
       data: {
         identifier,
@@ -122,11 +150,15 @@ export async function redefinirSenha(
 
   await db.user.update({
     where: { id: user.id },
-    data: { passwordHash: await bcrypt.hash(parsed.data.senha, 10) },
+    data: {
+      passwordHash: await bcrypt.hash(parsed.data.senha, 10),
+      // Carimbo que invalida todo JWT emitido antes deste instante (ver callback em auth/index.ts).
+      senhaAlteradaEm: new Date(),
+    },
   });
   // Token é de uso único; some assim que a senha troca.
   await db.verificationToken.deleteMany({ where: { identifier: registro.identifier } });
-  // Derruba sessões antigas: quem trocou a senha espera que o acesso anterior caia.
+  // Sessões em banco (OAuth/e-mail no futuro) também caem; com JWT quem derruba é o carimbo acima.
   await db.session.deleteMany({ where: { userId: user.id } });
 
   return {};

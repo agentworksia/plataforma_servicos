@@ -11,11 +11,14 @@ declare module "next-auth" {
 
   interface User {
     role: Role;
+    senhaAlteradaEm?: Date | null;
   }
 }
 
 declare module "next-auth/jwt" {
   interface JWT {
     role?: Role;
+    /** Instante (ms) da última troca de senha no login; o callback derruba tokens mais antigos. */
+    pwdAt?: number;
   }
 }

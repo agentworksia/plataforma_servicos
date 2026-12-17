@@ -15,6 +15,9 @@ import {
 } from "@/lib/validation/profissional";
 import { BUCKET, uploadArquivo } from "@/lib/storage";
 import { painelHref } from "@/lib/auth/dal";
+import { dentroDoLimite, ipDoPedido } from "@/lib/rate-limit";
+
+const MSG_LIMITE = "Muitas tentativas. Espere alguns minutos e tente de novo.";
 
 export type FormState = {
   errors?: Record<string, string[]>;
@@ -32,6 +35,9 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (!parsed.success) {
     return { error: "Preencha e-mail e senha." };
   }
+
+  // O rate limit do login fica no authorize() (lib/auth/index.ts), porque é o único ponto
+  // por onde TODO caminho de login passa — inclusive /api/auth/callback/credentials direto.
 
   try {
     await signIn("credentials", { ...parsed.data, redirect: false });
@@ -68,6 +74,12 @@ export async function cadastroClienteAction(_prev: FormState, formData: FormData
     return { errors: z.flattenError(parsed.error).fieldErrors, values: manter };
   }
   const dados = parsed.data;
+
+  // Limita por IP: a resposta "já existe conta" vaza quem tem cadastro (P1-4); sem teto,
+  // dá para varrer e-mails em massa de graça. O rate limit corta a varredura.
+  if (!(await dentroDoLimite("cadastro-ip", await ipDoPedido(), 10, "1 h"))) {
+    return { message: MSG_LIMITE, values: manter };
+  }
 
   const jaExiste = await db.user.findUnique({ where: { email: dados.email }, select: { id: true } });
   if (jaExiste) {
@@ -168,6 +180,12 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
     return { errors: z.flattenError(parsed.error).fieldErrors, values: manter };
   }
   const dados = parsed.data;
+
+  // Cada cadastro grava dois arquivos no Storage com a service-role key. Sem teto por IP,
+  // dá para encher o bucket e a fila de aprovação (P1-3). Limita antes de qualquer upload.
+  if (!(await dentroDoLimite("cadastro-prof-ip", await ipDoPedido(), 5, "1 h"))) {
+    return { message: MSG_LIMITE, values: manter };
+  }
 
   const foto = checarArquivo(formData.get("fotoPerfil"), MIME_FOTO, "a foto de perfil");
   const documento = checarArquivo(formData.get("documento"), MIME_DOCUMENTO, "o documento com foto");

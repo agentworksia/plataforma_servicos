@@ -10,6 +10,9 @@ import { z } from "zod";
 const serverSchema = z.object({
   DATABASE_URL: z.string().url(),
   DIRECT_URL: z.string().url().optional(),
+  // PEM da CA do Postgres gerenciado. Fixa a cadeia do Supabase (CA raiz privada) para o TLS
+  // ser verify-full de verdade. Opcional: sem ela, usa o bundle de CA do Node. Ver pg-ssl.ts.
+  DATABASE_CA_CERT: z.string().optional(),
   AUTH_SECRET: z.string().min(1),
   AUTH_URL: z.string().url().optional(),
 

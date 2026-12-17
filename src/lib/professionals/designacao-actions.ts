@@ -8,11 +8,14 @@ import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
 
 export type DesignacaoState = { erro?: string; ok?: string } | undefined;
 
-async function perfilId(): Promise<string> {
+async function perfil(): Promise<{ id: string; status: string }> {
   const user = await requireRole("PROFISSIONAL");
-  const p = await db.professionalProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
+  const p = await db.professionalProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true, status: true },
+  });
   if (!p) throw new Error("Perfil de profissional não encontrado.");
-  return p.id;
+  return p;
 }
 
 const EM_ABERTO = ["AGENDADO", "EM_ANDAMENTO", "AGUARDANDO_PAGAMENTO"] as const;
@@ -28,7 +31,10 @@ export async function confirmarRecebimento(
 ): Promise<DesignacaoState> {
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return { erro: "Serviço inválido." };
-  const professionalId = await perfilId();
+  const { id: professionalId, status } = await perfil();
+  if (status !== "APROVADA") {
+    return { erro: "Sua conta não está ativa no momento. Fale com a plataforma." };
+  }
 
   const b = await db.booking.findFirst({
     where: { id: bookingId, professionalId },
@@ -73,7 +79,8 @@ export async function recusarDesignacao(
   const bookingId = String(formData.get("bookingId") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 300);
   if (!bookingId) return { erro: "Serviço inválido." };
-  const professionalId = await perfilId();
+  // Recusar é sempre permitido, mesmo com a conta suspensa.
+  const { id: professionalId } = await perfil();
 
   const b = await db.booking.findFirst({
     where: { id: bookingId, professionalId },

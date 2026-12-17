@@ -8,11 +8,14 @@ import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
 
 export type OfertaState = { erro?: string } | undefined;
 
-async function perfilId(): Promise<string> {
+async function perfil(): Promise<{ id: string; status: string }> {
   const user = await requireRole("PROFISSIONAL");
-  const p = await db.professionalProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
+  const p = await db.professionalProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true, status: true },
+  });
   if (!p) throw new Error("Perfil de profissional não encontrado.");
-  return p.id;
+  return p;
 }
 
 function colide(aIni: number, aFim: number, bIni: number, bFim: number) {
@@ -67,7 +70,13 @@ async function aceitarSerie(seriesId: string, professionalId: string) {
 export async function aceitarOferta(_prev: OfertaState, formData: FormData): Promise<OfertaState> {
   const offerId = String(formData.get("offerId") ?? "");
   if (!offerId) return { erro: "Oferta inválida." };
-  const professionalId = await perfilId();
+  const { id: professionalId, status } = await perfil();
+  // Entre criar a oferta e o aceite a conta pode ter sido suspensa/reprovada. A fila só cria
+  // oferta para perfil APROVADA, mas a janela da oferta pode atravessar uma suspensão — então
+  // reconfere aqui, senão uma conta suspensa por motivo justo pega a diária e vai à casa da cliente.
+  if (status !== "APROVADA") {
+    return { erro: "Sua conta não está ativa para aceitar serviços no momento. Fale com a plataforma." };
+  }
 
   const oferta = await db.bookingOffer.findFirst({
     where: { id: offerId, professionalId, status: "PENDENTE" },
@@ -129,7 +138,8 @@ export async function aceitarOferta(_prev: OfertaState, formData: FormData): Pro
 export async function recusarOferta(_prev: OfertaState, formData: FormData): Promise<OfertaState> {
   const offerId = String(formData.get("offerId") ?? "");
   if (!offerId) return { erro: "Oferta inválida." };
-  const professionalId = await perfilId();
+  // Recusar é sempre permitido, mesmo com a conta suspensa — ninguém é obrigado a atender.
+  const { id: professionalId } = await perfil();
 
   const oferta = await db.bookingOffer.findFirst({
     where: { id: offerId, professionalId, status: "PENDENTE" },
