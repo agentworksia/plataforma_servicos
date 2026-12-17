@@ -28,9 +28,16 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
   await requireRole("ADMIN");
   const { status } = await searchParams;
   const filtro = FILTROS.find((f) => f.status === status)?.status ?? (status === "TODOS" ? undefined : "AGUARDANDO_PROFISSIONAL");
+  // O chip "Aguardando" junta os dois estados de espera: sem profissional e aguardando pagamento.
+  const where =
+    filtro === "AGUARDANDO_PROFISSIONAL"
+      ? { status: { in: ["AGUARDANDO_PROFISSIONAL", "AGUARDANDO_PAGAMENTO"] as BookingStatus[] } }
+      : filtro
+        ? { status: filtro }
+        : undefined;
 
   const bookings = await db.booking.findMany({
-    where: filtro ? { status: filtro } : undefined,
+    where,
     orderBy: { data: "asc" },
     select: {
       id: true,
