@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatDuracao, formatData, formatBRL, minutosParaHora } from "@/lib/format";
 import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
-import { atribuirManualmente, reprocessarFila } from "@/lib/admin/bookings-actions";
+import { reprocessarFila } from "@/lib/admin/bookings-actions";
+import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
+import { DesignarProfissional, type OpcaoProfissional } from "../designar-profissional";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -45,11 +47,22 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
     },
   });
 
-  const aprovadas = await db.professionalProfile.findMany({
-    where: { status: "APROVADA" },
-    select: { id: true, user: { select: { name: true } } },
-    orderBy: { user: { name: "asc" } },
-  });
+  const [aprovadas, exigirAssinatura] = await Promise.all([
+    db.professionalProfile.findMany({
+      where: { status: "APROVADA" },
+      select: { id: true, user: { select: { name: true } }, assinatura: { select: { ativaAte: true } } },
+      orderBy: { user: { name: "asc" } },
+    }),
+    cobrancaJaValendo(),
+  ]);
+
+  const opcoes: OpcaoProfissional[] = aprovadas.map((p) => ({
+    id: p.id,
+    nome: p.user.name ?? "—",
+    emDia: !exigirAssinatura || estaEmDia(p.assinatura),
+  }));
+
+  const DESIGNAVEL: BookingStatus[] = ["AGUARDANDO_PROFISSIONAL", "AGUARDANDO_PAGAMENTO", "AGENDADO"];
 
   return (
     <section>
@@ -96,28 +109,14 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
                 <Badge cor={st.cor}>{st.label}</Badge>
               </div>
 
-              {b.status === "AGUARDANDO_PROFISSIONAL" && (
+              {DESIGNAVEL.includes(b.status) && (
                 <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-areia-100 pt-3">
-                  <ActionForm action={reprocessarFila} submitLabel="Reprocessar fila" variant="outline" size="sm" className="space-y-0">
-                    <input type="hidden" name="bookingId" value={b.id} />
-                  </ActionForm>
-                  <ActionForm action={atribuirManualmente} submitLabel="Atribuir" size="sm" className="flex items-end gap-2 space-y-0">
-                    <input type="hidden" name="bookingId" value={b.id} />
-                    <select
-                      name="professionalId"
-                      className="h-9 rounded-lg border border-areia-300 bg-white px-2 text-sm"
-                      defaultValue=""
-                    >
-                      <option value="" disabled>
-                        Escolher profissional…
-                      </option>
-                      {aprovadas.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.user.name}
-                        </option>
-                      ))}
-                    </select>
-                  </ActionForm>
+                  {b.status === "AGUARDANDO_PROFISSIONAL" && (
+                    <ActionForm action={reprocessarFila} submitLabel="Reprocessar fila" variant="outline" size="sm" className="space-y-0">
+                      <input type="hidden" name="bookingId" value={b.id} />
+                    </ActionForm>
+                  )}
+                  <DesignarProfissional bookingId={b.id} atual={b.professional?.user.name} opcoes={opcoes} />
                 </div>
               )}
             </div>

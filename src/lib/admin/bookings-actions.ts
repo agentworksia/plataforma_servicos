@@ -7,6 +7,7 @@ import { atribuirProximaDaFila } from "@/lib/matching";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
 import { avisarDesignacao } from "@/lib/email/notificacoes";
 import { HORAS_PARA_RECUSAR, prazoDeRecusa } from "@/lib/bookings/designacao";
+import type { BookingStatus } from "@/generated/prisma/enums";
 
 export type AdminBookingState = { erro?: string; ok?: string } | undefined;
 
@@ -20,6 +21,7 @@ export async function reprocessarFila(_prev: AdminBookingState, formData: FormDa
 
   const r = await atribuirProximaDaFila(bookingId);
   revalidatePath("/admin/agendamentos");
+  revalidatePath("/admin/aguardando");
   return r.status === "OFERTA_ENVIADA" ? { ok: "Oferta enviada ao próximo da fila." } : { erro: "Nenhuma profissional elegível no momento." };
 }
 
@@ -34,9 +36,21 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
 
   const dados = await db.booking.findUnique({
     where: { id: bookingId },
-    select: { data: true, inicioMin: true },
+    select: { data: true, inicioMin: true, status: true, professionalId: true },
   });
   if (!dados) return { erro: "Agendamento não encontrado." };
+
+  // Designar e TROCAR usam esta mesma ação. Trocar vale enquanto a profissional atual ainda
+  // não começou: serviço em andamento, concluído ou cancelado não se redesigna. A cobrança é
+  // idempotente (criarCobrancaDoAceite não cobra de novo quem já pagou), então trocar não gera
+  // nova cobrança para a cliente.
+  const DESIGNAVEL: BookingStatus[] = ["AGUARDANDO_PROFISSIONAL", "AGUARDANDO_PAGAMENTO", "AGENDADO"];
+  if (!DESIGNAVEL.includes(dados.status)) {
+    return { erro: "Só dá para designar ou trocar enquanto o serviço aguarda ou está agendado — não um em andamento, concluído ou cancelado." };
+  }
+  if (dados.professionalId === professionalId) {
+    return { erro: "Essa profissional já é a designada deste serviço." };
+  }
 
   await db.$transaction([
     db.booking.update({
@@ -69,7 +83,11 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
   await avisarDesignacao(bookingId);
 
   revalidatePath("/admin/agendamentos");
+  revalidatePath("/admin/aguardando");
+  const troca = !!dados.professionalId;
   return {
-    ok: `Serviço designado e cobrança enviada à cliente. A profissional foi avisada e tem ${HORAS_PARA_RECUSAR} h para confirmar ou recusar.`,
+    ok: troca
+      ? `Profissional trocada. A nova foi avisada e tem ${HORAS_PARA_RECUSAR} h para confirmar ou recusar; a cobrança da cliente segue a mesma.`
+      : `Serviço designado e cobrança enviada à cliente. A profissional foi avisada e tem ${HORAS_PARA_RECUSAR} h para confirmar ou recusar.`,
   };
 }

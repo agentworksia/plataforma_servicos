@@ -26,6 +26,7 @@ const NAV_POR_PAPEL: Record<Role, NavItem[]> = {
     { href: "/admin/profissionais", label: "Profissionais" },
     { href: "/admin/ranking", label: "Ranking" },
     { href: "/admin/agendamentos", label: "Agendamentos" },
+    { href: "/admin/aguardando", label: "Aguardando" },
     { href: "/admin/repasses", label: "Repasses" },
     { href: "/admin/precos", label: "Preços" },
     { href: "/admin/regioes", label: "Regiões" },

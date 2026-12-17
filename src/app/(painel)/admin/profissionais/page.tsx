@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatDiaLocal } from "@/lib/format";
 import { ORDEM_STATUS, STATUS_PROFISSIONAL } from "@/lib/professionals";
+import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,24 @@ function ehStatus(v: string | undefined): v is ProfessionalStatus {
   return !!v && (ORDEM_STATUS as string[]).includes(v);
 }
 
+type ResumoAssinatura = { label: string; cor: "verde" | "amarelo" | "vermelho" | "neutro" };
+
+/** Resumo da assinatura para o admin saber quem dá para designar numa diária. */
+function resumoAssinatura(
+  assinatura: { status: string; ativaAte: Date | null } | null,
+  exigir: boolean,
+): ResumoAssinatura {
+  if (!exigir) return { label: "Livre (sem cobrança)", cor: "neutro" };
+  if (estaEmDia(assinatura)) {
+    const ate = assinatura?.ativaAte ? ` · até ${formatDiaLocal(assinatura.ativaAte)}` : "";
+    return { label: `Em dia${ate}`, cor: "verde" };
+  }
+  if (!assinatura) return { label: "Sem assinatura", cor: "vermelho" };
+  if (assinatura.status === "PENDENTE") return { label: "Pagamento pendente", cor: "amarelo" };
+  if (assinatura.status === "CANCELADA") return { label: "Cancelada", cor: "vermelho" };
+  return { label: "Atrasada", cor: "vermelho" };
+}
+
 export default async function AdminProfissionaisPage({
   searchParams,
 }: {
@@ -24,7 +43,7 @@ export default async function AdminProfissionaisPage({
   const { status } = await searchParams;
   const filtro = ehStatus(status) ? status : undefined;
 
-  const [profissionais, contagem] = await Promise.all([
+  const [profissionais, contagem, exigirAssinatura] = await Promise.all([
     db.professionalProfile.findMany({
       where: filtro ? { status: filtro } : undefined,
       orderBy: [{ status: "asc" }, { criadoEm: "asc" }],
@@ -34,10 +53,12 @@ export default async function AdminProfissionaisPage({
         criadoEm: true,
         user: { select: { name: true, email: true } },
         areas: { select: { serviceArea: { select: { cidade: true } } } },
+        assinatura: { select: { status: true, ativaAte: true } },
         _count: { select: { documentos: true } },
       },
     }),
     db.professionalProfile.groupBy({ by: ["status"], _count: true }),
+    cobrancaJaValendo(),
   ]);
   const total = (s: ProfessionalStatus) => contagem.find((c) => c.status === s)?._count ?? 0;
 
@@ -70,6 +91,7 @@ export default async function AdminProfissionaisPage({
                 <th className="py-2 pr-4 font-medium">Docs</th>
                 <th className="py-2 pr-4 font-medium">Cadastro</th>
                 <th className="py-2 pr-4 font-medium">Status</th>
+                <th className="py-2 pr-4 font-medium">Assinatura</th>
                 <th className="py-2" />
               </tr>
             </thead>
@@ -77,6 +99,7 @@ export default async function AdminProfissionaisPage({
               {profissionais.map((p) => {
                 const cidades = [...new Set(p.areas.map((a) => a.serviceArea.cidade))];
                 const st = STATUS_PROFISSIONAL[p.status];
+                const assin = resumoAssinatura(p.assinatura, exigirAssinatura);
                 return (
                   <tr key={p.id} className="border-b border-areia-100">
                     <td className="py-3 pr-4">
@@ -91,6 +114,9 @@ export default async function AdminProfissionaisPage({
                     <td className="py-3 pr-4 text-areia-600">{formatDiaLocal(p.criadoEm)}</td>
                     <td className="py-3 pr-4">
                       <Badge cor={st.cor}>{st.label}</Badge>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <Badge cor={assin.cor}>{assin.label}</Badge>
                     </td>
                     <td className="py-3 text-right">
                       <Link
