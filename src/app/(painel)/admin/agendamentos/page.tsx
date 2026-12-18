@@ -4,8 +4,8 @@ import { requireRole } from "@/lib/auth/dal";
 import { formatDuracao, formatData, formatBRL, minutosParaHora } from "@/lib/format";
 import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
 import { reprocessarFila } from "@/lib/admin/bookings-actions";
-import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
-import { DesignarProfissional, type OpcaoProfissional } from "../designar-profissional";
+import { preparaOpcoesDeDesignacao } from "@/lib/admin/designacao";
+import { DesignarProfissional } from "../designar-profissional";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -54,20 +54,7 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
     },
   });
 
-  const [aprovadas, exigirAssinatura] = await Promise.all([
-    db.professionalProfile.findMany({
-      where: { status: "APROVADA" },
-      select: { id: true, user: { select: { name: true } }, assinatura: { select: { ativaAte: true } } },
-      orderBy: { user: { name: "asc" } },
-    }),
-    cobrancaJaValendo(),
-  ]);
-
-  const opcoes: OpcaoProfissional[] = aprovadas.map((p) => ({
-    id: p.id,
-    nome: p.user.name ?? "—",
-    emDia: !exigirAssinatura || estaEmDia(p.assinatura),
-  }));
+  const opcoesPara = await preparaOpcoesDeDesignacao();
 
   const DESIGNAVEL: BookingStatus[] = ["AGUARDANDO_PROFISSIONAL", "AGUARDANDO_PAGAMENTO", "AGENDADO"];
 
@@ -123,7 +110,7 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
                       <input type="hidden" name="bookingId" value={b.id} />
                     </ActionForm>
                   )}
-                  <DesignarProfissional bookingId={b.id} atual={b.professional?.user.name} opcoes={opcoes} />
+                  <DesignarProfissional bookingId={b.id} atual={b.professional?.user.name} opcoes={opcoesPara(b)} />
                 </div>
               )}
             </div>

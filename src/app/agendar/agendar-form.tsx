@@ -4,16 +4,20 @@ import { useActionState, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { criarAgendamento } from "@/lib/bookings/actions";
 import type { FormState } from "@/lib/auth/actions";
-import { RECORRENCIAS, MIN_DETALHES_POS_OBRA } from "@/lib/validation/agendamento";
-import { SERVICOS, ROTEIRO_POS_OBRA, EXEMPLO_POS_OBRA, servicoPorTipo } from "@/lib/servicos";
+import { RECORRENCIAS } from "@/lib/validation/agendamento";
+import { SERVICOS, ROTEIRO_POS_OBRA, MENSAGEM_WHATSAPP_POS_OBRA, servicoPorTipo } from "@/lib/servicos";
 import {
   ACRESCIMO_FIM_DE_SEMANA,
   duracoesDisponiveis,
   ehFimDeSemana,
+  ehSobAnalise,
   precoDeTabela,
   type Duracao,
 } from "@/lib/pricing/tabela";
-import { formatBRLRedondo, formatDuracao, formatNota } from "@/lib/format";
+import { horariosPermitidos, MENSAGEM_HORARIO } from "@/lib/horarios";
+import { formatBRLRedondo, formatDuracao, formatNota, horaParaMinutos, minutosParaHora } from "@/lib/format";
+import { linkWhatsApp, MARCA } from "@/lib/marca";
+import { buttonVariants } from "@/components/ui/button";
 import { pracaPorNome, CIDADES_PR, CIDADES_SC } from "@/lib/regioes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,12 +76,18 @@ export function AgendarForm({
   const [data, setData] = useState<string>(v("data"));
   const [enderecoId, setEnderecoId] = useState<string>(enderecos[0]?.id ?? "novo");
   const [cidadeNova, setCidadeNova] = useState<string>(v("cidade"));
-  const [detalhes, setDetalhes] = useState<string>(v("detalhesPosObra"));
+  const [inicio, setInicio] = useState<string>(v("inicio") || "08:00");
   const usarNovo = enderecoId === "novo";
+  const sobAnalise = ehSobAnalise(tipo);
 
   const disponiveis = duracoesDisponiveis(tipo);
-  // Pós-obra não vende 8 h: se o cliente vinha com ela marcada, cai para a maior disponível.
+  // Se a duração marcada não é vendida no serviço novo, cai para a maior disponível.
   const duracaoEfetiva = disponiveis.includes(duracao) ? duracao : disponiveis[disponiveis.length - 1];
+  // Diária de 4 h só de manhã ou de tarde; 6 h e 8 h dentro do horário comercial. Se o
+  // horário escolhido deixa de valer ao trocar a duração, vai para o primeiro permitido.
+  const inicios = duracaoEfetiva ? horariosPermitidos(duracaoEfetiva) : null;
+  const inicioEfetivo =
+    inicios && !inicios.includes(horaParaMinutos(inicio)) ? minutosParaHora(inicios[0]) : inicio;
   // O resumo precisa bater com o que o servidor vai cobrar, e o servidor cobra pela
   // praça do endereço: o litoral de SC é mais caro. Enquanto a cidade do endereço novo
   // não é escolhida, fica a tabela de Curitiba, com o aviso embaixo.
@@ -88,14 +98,14 @@ export function AgendarForm({
   const multiplicadorRegiao = praca?.multiplicadorRegiao ?? 1;
   // A data entra no cálculo porque o passeio custa mais no fim de semana. O servidor
   // recalcula de qualquer jeito; aqui é só para o cliente ver o preço certo antes de pagar.
-  const total = precoDeTabela(tipo, duracaoEfetiva, multiplicadorRegiao, data || undefined);
+  const total = sobAnalise ? null : precoDeTabela(tipo, duracaoEfetiva, multiplicadorRegiao, data || undefined);
   const acrescimoFds = ACRESCIMO_FIM_DE_SEMANA[tipo];
   const fdsAplicado = !!acrescimoFds && !!data && ehFimDeSemana(data);
 
   function trocarTipo(novo: ServiceType) {
     setTipo(novo);
     const permitidas = duracoesDisponiveis(novo);
-    if (!permitidas.includes(duracao)) setDuracao(permitidas[permitidas.length - 1]);
+    if (permitidas.length && !permitidas.includes(duracao)) setDuracao(permitidas[permitidas.length - 1]);
   }
 
   return (
@@ -147,60 +157,56 @@ export function AgendarForm({
           </div>
           <Erro msg={e.tipoServico?.[0]} />
 
-          <div>
-            <Label>Duração</Label>
-            <div className="mt-1.5 flex gap-1.5">
-              {disponiveis.map((h) => {
-                const ativo = duracaoEfetiva === h;
-                return (
-                  <label
-                    key={h}
-                    className={cn(
-                      "flex h-10 flex-1 cursor-pointer items-center justify-center rounded-botao border text-sm transition-colors",
-                      ativo
-                        ? "border-marinho-700 bg-marinho-700 font-medium text-white"
-                        : "border-areia-200 text-areia-600 hover:border-areia-300",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="duracaoMinutos"
-                      value={h}
-                      checked={ativo}
-                      onChange={() => setDuracao(h)}
-                      className="sr-only"
-                    />
-                    {formatDuracao(h)}
-                  </label>
-                );
-              })}
+          {!sobAnalise && (
+            <div>
+              <Label>Duração</Label>
+              <div className="mt-1.5 flex gap-1.5">
+                {disponiveis.map((h) => {
+                  const ativo = duracaoEfetiva === h;
+                  return (
+                    <label
+                      key={h}
+                      className={cn(
+                        "flex h-10 flex-1 cursor-pointer items-center justify-center rounded-botao border text-sm transition-colors",
+                        ativo
+                          ? "border-marinho-700 bg-marinho-700 font-medium text-white"
+                          : "border-areia-200 text-areia-600 hover:border-areia-300",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="duracaoMinutos"
+                        value={h}
+                        checked={ativo}
+                        onChange={() => setDuracao(h)}
+                        className="sr-only"
+                      />
+                      {formatDuracao(h)}
+                    </label>
+                  );
+                })}
+              </div>
+              {!!acrescimoFds && (
+                <p className="mt-2 text-xs leading-relaxed text-areia-500">
+                  No sábado e no domingo o passeio custa{" "}
+                  {Math.round(acrescimoFds * 100)}% a mais. O valor ao lado já considera a data escolhida.
+                </p>
+              )}
+              <Erro msg={e.duracaoMinutos?.[0]} />
             </div>
-            {!!acrescimoFds && (
-              <p className="mt-2 text-xs leading-relaxed text-areia-500">
-                No sábado e no domingo o passeio custa{" "}
-                {Math.round(acrescimoFds * 100)}% a mais. O valor ao lado já considera a data escolhida.
-              </p>
-            )}
-            {tipo === "POS_OBRA" && (
-              <p className="mt-2 text-xs leading-relaxed text-areia-500">
-                Pós-obra acima de seis horas quase sempre pede equipe, então passa por orçamento. Descreva
-                a obra abaixo e a gente retorna com o valor.
-              </p>
-            )}
-            <Erro msg={e.duracaoMinutos?.[0]} />
-          </div>
+          )}
         </Secao>
 
-        {/* Análise do pós-obra -------------------------------------------- */}
-        {tipo === "POS_OBRA" && (
-          <Secao titulo="Como ficou a obra">
+        {sobAnalise ? (
+          <Secao titulo="Somente sob análise">
             <p className="text-sm leading-relaxed text-areia-600">
-              Pós-obra varia demais de um imóvel para outro. Quanto mais específico você for, melhor a
-              profissional se prepara — e menos chance de o serviço não caber nas horas contratadas.
+              Pós-obra varia demais de um imóvel para outro, então não tem preço de tabela nem
+              agendamento pelo site. Fale com a gente pelo WhatsApp: a equipe entende a obra e
+              passa o valor antes de qualquer cobrança.
             </p>
 
             <div className="rounded-botao border border-marinho-200 bg-marinho-50 p-4">
-              <p className="text-sm font-medium text-marinho-900">Responda, se souber:</p>
+              <p className="text-sm font-medium text-marinho-900">Para agilizar, conte na conversa:</p>
               <ul className="mt-2 space-y-1">
                 {ROTEIRO_POS_OBRA.map((item) => (
                   <li key={item} className="flex gap-2 text-sm leading-relaxed text-marinho-800">
@@ -213,264 +219,253 @@ export function AgendarForm({
               </ul>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="detalhesPosObra">Descrição do serviço</Label>
-              <Textarea
-                id="detalhesPosObra"
-                name="detalhesPosObra"
-                value={detalhes}
-                onChange={(ev) => setDetalhes(ev.target.value)}
-                maxLength={2000}
-                className="min-h-40"
-                placeholder={EXEMPLO_POS_OBRA}
-              />
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDetalhes(EXEMPLO_POS_OBRA)}
-                  className="text-xs font-medium text-marinho-700 underline underline-offset-2 hover:text-marinho-900"
-                >
-                  Preencher com um exemplo e editar
-                </button>
-                <span
-                  className={cn(
-                    "numeros text-xs",
-                    detalhes.trim().length >= MIN_DETALHES_POS_OBRA ? "text-laranja-600" : "text-areia-500",
-                  )}
-                >
-                  {detalhes.trim().length} de {MIN_DETALHES_POS_OBRA} caracteres
-                </span>
-              </div>
-              <Erro msg={e.detalhesPosObra?.[0]} />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="metragem">Metragem aproximada (m²)</Label>
-                <Input id="metragem" name="metragem" type="number" min="1" defaultValue={v("metragem")} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="numeroComodos">Número de cômodos</Label>
-                <Input
-                  id="numeroComodos"
-                  name="numeroComodos"
-                  type="number"
-                  min="1"
-                  defaultValue={v("numeroComodos")}
-                />
-              </div>
-            </div>
+            <a
+              href={linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA)}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto")}
+            >
+              Entrar em contato pelo WhatsApp
+            </a>
+            <p className="text-xs text-areia-500">{MARCA.contato.whatsappExibicao}</p>
           </Secao>
-        )}
-
-        <Secao titulo="Onde">
-          {enderecos.map((en) => (
-            <label key={en.id} className="flex items-start gap-2.5 text-sm text-areia-700">
+        ) : (
+          <>
+          <Secao titulo="Onde">
+            {enderecos.map((en) => (
+              <label key={en.id} className="flex items-start gap-2.5 text-sm text-areia-700">
+                <input
+                  type="radio"
+                  name="enderecoId"
+                  value={en.id}
+                  checked={enderecoId === en.id}
+                  onChange={() => setEnderecoId(en.id)}
+                  className="mt-1 accent-marinho-700"
+                />
+                <span>
+                  {en.apelido ? `${en.apelido} — ` : ""}
+                  {en.logradouro}, {en.numero}, {en.bairro}, {en.cidade}
+                </span>
+              </label>
+            ))}
+            <label className="flex items-center gap-2.5 text-sm text-areia-700">
               <input
                 type="radio"
                 name="enderecoId"
-                value={en.id}
-                checked={enderecoId === en.id}
-                onChange={() => setEnderecoId(en.id)}
-                className="mt-1 accent-marinho-700"
+                value="novo"
+                checked={usarNovo}
+                onChange={() => setEnderecoId("novo")}
+                className="accent-marinho-700"
               />
-              <span>
-                {en.apelido ? `${en.apelido} — ` : ""}
-                {en.logradouro}, {en.numero}, {en.bairro}, {en.cidade}
-              </span>
+              Usar um endereço novo
             </label>
-          ))}
-          <label className="flex items-center gap-2.5 text-sm text-areia-700">
-            <input
-              type="radio"
-              name="enderecoId"
-              value="novo"
-              checked={usarNovo}
-              onChange={() => setEnderecoId("novo")}
-              className="accent-marinho-700"
-            />
-            Usar um endereço novo
-          </label>
 
-          {usarNovo && (
-            <div className="grid gap-3 rounded-botao border border-areia-200 bg-areia-50 p-4 sm:grid-cols-2">
+            {usarNovo && (
+              <div className="grid gap-3 rounded-botao border border-areia-200 bg-areia-50 p-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cep">CEP</Label>
+                  <Input
+                    id="cep"
+                    name="cep"
+                    defaultValue={v("cep")}
+                    inputMode="numeric"
+                    placeholder="80000-000"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cidade">Cidade</Label>
+                  {/* Lista, e não campo livre: digitado à mão vinha "Araucaria" sem acento e o
+                      agendamento era recusado como fora da área. Aqui também é onde a cliente
+                      vê que a cidade dela é atendida. */}
+                  <select
+                    id="cidade"
+                    name="cidade"
+                    value={cidadeNova}
+                    onChange={(ev) => setCidadeNova(ev.target.value)}
+                    className={campoSelect}
+                    required
+                  >
+                    <option value="">Selecione a cidade</option>
+                    <optgroup label="Curitiba e Região Metropolitana">
+                      {CIDADES_PR.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Litoral de Santa Catarina">
+                      {CIDADES_SC.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="logradouro">Rua</Label>
+                  <Input id="logradouro" name="logradouro" defaultValue={v("logradouro")} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="numero">Número</Label>
+                  <Input id="numero" name="numero" defaultValue={v("numero")} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="complemento">Complemento (opcional)</Label>
+                  <Input id="complemento" name="complemento" defaultValue={v("complemento")} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="bairro">Bairro</Label>
+                  <Input id="bairro" name="bairro" defaultValue={v("bairro")} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="referencia">Ponto de referência (opcional)</Label>
+                  <Input id="referencia" name="referencia" defaultValue={v("referencia")} />
+                </div>
+              </div>
+            )}
+            <Erro msg={e.cidade?.[0] ?? e.enderecoId?.[0]} />
+          </Secao>
+
+          <Secao titulo="Quando">
+            <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cep">CEP</Label>
+                <Label htmlFor="data">Data</Label>
                 <Input
-                  id="cep"
-                  name="cep"
-                  defaultValue={v("cep")}
-                  inputMode="numeric"
-                  placeholder="80000-000"
+                  id="data"
+                  name="data"
+                  type="date"
+                  value={data}
+                  onChange={(ev) => setData(ev.target.value)}
                   required
                 />
+                <Erro msg={e.data?.[0]} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cidade">Cidade</Label>
-                {/* Lista, e não campo livre: digitado à mão vinha "Araucaria" sem acento e o
-                    agendamento era recusado como fora da área. Aqui também é onde a cliente
-                    vê que a cidade dela é atendida. */}
+                <Label htmlFor="inicio">{duracaoEfetiva === 240 ? "Turno" : "Começa às"}</Label>
+                {inicios ? (
+                  <select
+                    id="inicio"
+                    name="inicio"
+                    value={inicioEfetivo}
+                    onChange={(ev) => setInicio(ev.target.value)}
+                    className={campoSelect}
+                  >
+                    {inicios.map((m) => (
+                      <option key={m} value={minutosParaHora(m)}>
+                        {duracaoEfetiva === 240
+                          ? `${m < 12 * 60 ? "Manhã" : "Tarde"}, ${m / 60}h às ${(m + 240) / 60}h`
+                          : `${minutosParaHora(m)} (termina ${minutosParaHora(m + duracaoEfetiva)})`}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    id="inicio"
+                    name="inicio"
+                    type="time"
+                    value={inicio}
+                    onChange={(ev) => setInicio(ev.target.value)}
+                    required
+                  />
+                )}
+                <Erro msg={e.inicio?.[0]} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="recorrencia">Repete</Label>
                 <select
-                  id="cidade"
-                  name="cidade"
-                  value={cidadeNova}
-                  onChange={(ev) => setCidadeNova(ev.target.value)}
+                  id="recorrencia"
+                  name="recorrencia"
+                  defaultValue={v("recorrencia") || "AVULSA"}
                   className={campoSelect}
-                  required
                 >
-                  <option value="">Selecione a cidade</option>
-                  <optgroup label="Curitiba e Região Metropolitana">
-                    {CIDADES_PR.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Litoral de Santa Catarina">
-                    {CIDADES_SC.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </optgroup>
+                  {RECORRENCIAS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="logradouro">Rua</Label>
-                <Input id="logradouro" name="logradouro" defaultValue={v("logradouro")} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="numero">Número</Label>
-                <Input id="numero" name="numero" defaultValue={v("numero")} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="complemento">Complemento (opcional)</Label>
-                <Input id="complemento" name="complemento" defaultValue={v("complemento")} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bairro">Bairro</Label>
-                <Input id="bairro" name="bairro" defaultValue={v("bairro")} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="referencia">Ponto de referência (opcional)</Label>
-                <Input id="referencia" name="referencia" defaultValue={v("referencia")} />
-              </div>
             </div>
-          )}
-          <Erro msg={e.cidade?.[0] ?? e.enderecoId?.[0]} />
-        </Secao>
+          </Secao>
 
-        <Secao titulo="Quando">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <Secao titulo="Quem atende">
+            {profissionais.length > 0 ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="preferidaId">Profissional preferida</Label>
+                <select
+                  id="preferidaId"
+                  name="preferidaId"
+                  defaultValue={v("preferidaId")}
+                  className={campoSelect}
+                >
+                  <option value="">Sem preferência — a plataforma escolhe</option>
+                  {profissionais.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nome} ({p.servicos} {p.servicos === 1 ? "serviço" : "serviços"}
+                      {p.minhaNota ? `, você deu ${formatNota(p.minhaNota)}` : ""})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs leading-relaxed text-areia-500">
+                  Ela recebe a oferta primeiro. Se não puder atender nesse horário, a plataforma chama outra
+                  profissional e avisa você.
+                </p>
+                <Erro msg={e.preferidaId?.[0]} />
+              </div>
+            ) : (
+              <p className="text-sm leading-relaxed text-areia-600">
+                A plataforma escolhe entre as profissionais aprovadas que atendem sua região nesse horário.
+                Depois do primeiro serviço concluído, você pode pedir a mesma profissional nos próximos.
+              </p>
+            )}
+          </Secao>
+
+          <Secao titulo="Pagamento">
+            {documentoPendente && (
+              <div className="space-y-1.5">
+                <Label htmlFor="documento">{tipoPessoa === "PJ" ? "CNPJ" : "CPF"}</Label>
+                <Input
+                  id="documento"
+                  name="documento"
+                  inputMode="numeric"
+                  defaultValue={v("documento")}
+                  placeholder={tipoPessoa === "PJ" ? "00.000.000/0000-00" : "000.000.000-00"}
+                  required
+                />
+                <p className="text-sm text-areia-600">
+                  A instituição de pagamento exige o documento de quem paga para emitir a cobrança.
+                  Pedimos uma vez só.
+                </p>
+                <Erro msg={e.documento?.[0]} />
+              </div>
+            )}
             <div className="space-y-1.5">
-              <Label htmlFor="data">Data</Label>
-              <Input
-                id="data"
-                name="data"
-                type="date"
-                value={data}
-                onChange={(ev) => setData(ev.target.value)}
-                required
-              />
-              <Erro msg={e.data?.[0]} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="inicio">Começa às</Label>
-              <Input id="inicio" name="inicio" type="time" defaultValue={v("inicio") || "08:00"} required />
-              <Erro msg={e.inicio?.[0]} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="recorrencia">Repete</Label>
+              <Label htmlFor="metodoPagamento">Forma de pagamento</Label>
               <select
-                id="recorrencia"
-                name="recorrencia"
-                defaultValue={v("recorrencia") || "AVULSA"}
+                id="metodoPagamento"
+                name="metodoPagamento"
+                defaultValue={v("metodoPagamento") || "PIX"}
                 className={campoSelect}
               >
-                {RECORRENCIAS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
+                <option value="PIX">Pix</option>
+                <option value="CARTAO">Cartão</option>
               </select>
             </div>
-          </div>
-        </Secao>
-
-        <Secao titulo="Quem atende">
-          {profissionais.length > 0 ? (
             <div className="space-y-1.5">
-              <Label htmlFor="preferidaId">Profissional preferida</Label>
-              <select
-                id="preferidaId"
-                name="preferidaId"
-                defaultValue={v("preferidaId")}
-                className={campoSelect}
-              >
-                <option value="">Sem preferência — a plataforma escolhe</option>
-                {profissionais.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nome} ({p.servicos} {p.servicos === 1 ? "serviço" : "serviços"}
-                    {p.minhaNota ? `, você deu ${formatNota(p.minhaNota)}` : ""})
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs leading-relaxed text-areia-500">
-                Ela recebe a oferta primeiro. Se não puder atender nesse horário, a plataforma chama outra
-                profissional e avisa você.
-              </p>
-              <Erro msg={e.preferidaId?.[0]} />
-            </div>
-          ) : (
-            <p className="text-sm leading-relaxed text-areia-600">
-              A plataforma escolhe entre as profissionais aprovadas que atendem sua região nesse horário.
-              Depois do primeiro serviço concluído, você pode pedir a mesma profissional nos próximos.
-            </p>
-          )}
-        </Secao>
-
-        <Secao titulo="Pagamento">
-          {documentoPendente && (
-            <div className="space-y-1.5">
-              <Label htmlFor="documento">{tipoPessoa === "PJ" ? "CNPJ" : "CPF"}</Label>
-              <Input
-                id="documento"
-                name="documento"
-                inputMode="numeric"
-                defaultValue={v("documento")}
-                placeholder={tipoPessoa === "PJ" ? "00.000.000/0000-00" : "000.000.000-00"}
-                required
+              <Label htmlFor="observacoes">Alguma observação para a profissional?</Label>
+              <Textarea
+                id="observacoes"
+                name="observacoes"
+                defaultValue={v("observacoes")}
+                maxLength={500}
+                placeholder="Tenho um cachorro; a chave fica com o porteiro; comece pela cozinha…"
               />
-              <p className="text-sm text-areia-600">
-                A instituição de pagamento exige o documento de quem paga para emitir a cobrança.
-                Pedimos uma vez só.
-              </p>
-              <Erro msg={e.documento?.[0]} />
             </div>
-          )}
-          <div className="space-y-1.5">
-            <Label htmlFor="metodoPagamento">Forma de pagamento</Label>
-            <select
-              id="metodoPagamento"
-              name="metodoPagamento"
-              defaultValue={v("metodoPagamento") || "PIX"}
-              className={campoSelect}
-            >
-              <option value="PIX">Pix</option>
-              <option value="CARTAO">Cartão</option>
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="observacoes">Alguma observação para a profissional?</Label>
-            <Textarea
-              id="observacoes"
-              name="observacoes"
-              defaultValue={v("observacoes")}
-              maxLength={500}
-              placeholder="Tenho um cachorro; a chave fica com o porteiro; comece pela cozinha…"
-            />
-          </div>
-        </Secao>
+          </Secao>
+          </>
+        )}
       </div>
 
       {/* Resumo ------------------------------------------------------------ */}
@@ -485,15 +480,25 @@ export function AgendarForm({
           />
           <div className="p-5">
             <p className="text-sm text-areia-600">
-              {servicoPorTipo(tipo).nome}, {formatDuracao(duracaoEfetiva)}
+              {servicoPorTipo(tipo).nome}
+              {sobAnalise ? "" : `, ${formatDuracao(duracaoEfetiva)}`}
             </p>
             <p key={total} className="troca numeros titulo mt-2 text-4xl text-marinho-900">
-              {total === null ? "Sob orçamento" : formatBRLRedondo(total)}
+              {total === null ? "Sob análise" : formatBRLRedondo(total)}
             </p>
             <p className="mt-1 text-xs text-areia-500">
-              {praca ? `Valor de ${praca.nome}.` : "Valor de Curitiba e RMC; o litoral de SC é 25% maior."}
+              {sobAnalise
+                ? "O valor sai depois de a equipe entender a obra, pelo WhatsApp."
+                : praca
+                  ? `Valor de ${praca.nome}.`
+                  : "Valor de Curitiba e RMC; o litoral de SC é 25% maior."}
               {fdsAplicado ? " Já com os 30% de fim de semana." : ""}
             </p>
+            {!sobAnalise && inicios && (
+              <p className="mt-2 text-xs text-areia-500">
+                {duracaoEfetiva === 240 ? MENSAGEM_HORARIO["4h"] : MENSAGEM_HORARIO.comercial}
+              </p>
+            )}
 
             {state?.message && (
               <p className="mt-4 rounded-botao bg-laranja-50 p-3 text-sm leading-relaxed text-laranja-700">
@@ -501,13 +506,26 @@ export function AgendarForm({
               </p>
             )}
 
-            <Button type="submit" disabled={pending} size="lg" className="mt-5 w-full">
-              {pending ? "Agendando…" : "Confirmar agendamento"}
-            </Button>
-            <p className="mt-3 text-xs leading-relaxed text-areia-500">
-              Nada é cobrado agora. Assim que uma profissional aceitar, a cobrança chega para você
-              pagar — e o horário fica reservado enquanto isso.
-            </p>
+            {sobAnalise ? (
+              <a
+                href={linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA)}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(buttonVariants({ size: "lg" }), "mt-5 w-full")}
+              >
+                Falar pelo WhatsApp
+              </a>
+            ) : (
+              <>
+                <Button type="submit" disabled={pending} size="lg" className="mt-5 w-full">
+                  {pending ? "Agendando…" : "Confirmar agendamento"}
+                </Button>
+                <p className="mt-3 text-xs leading-relaxed text-areia-500">
+                  Nada é cobrado agora. Assim que uma profissional aceitar, a cobrança chega para você
+                  pagar — e o horário fica reservado enquanto isso.
+                </p>
+              </>
+            )}
           </div>
         </div>
       </aside>

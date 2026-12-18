@@ -252,6 +252,17 @@ Regras de negócio que não são óbvias pelo código:
   a conta errada. Não volte a apontar "Criar conta" direto para um dos dois. Os dois
   formulários abrem com `CabecalhoCadastro` (selo do papel + link para trocar), e o preço
   da mensalidade aparece antes do primeiro campo no da profissional.
+- **O que o cadastro exige, dos dois lados** (desde 18/12/2026): **celular** (11 dígitos com o
+  9, `celularSchema` — fixo não recebe WhatsApp, e é o canal da equipe), e-mail, **comprovante
+  de residência** e **"Como nos conheceu?"** (`User.comoConheceu`, enum `ComoConheceu`). Tudo
+  validado na server action. O comprovante da profissional é um `ProfessionalDocument`
+  `COMPROVANTE_ENDERECO`; o da cliente fica em `ClientProfile.comprovanteResidencia*`, no bucket
+  de documentos (`clientes/<uuid>/`). Contas anteriores têm esses campos `null` — nada exige
+  de quem já tinha conta. O admin vê os dados de contato em `/admin/clientes`; o comprovante
+  abre por `/admin/clientes/[id]/comprovante`, que confere ADMIN e assina a URL **no clique**
+  (não ao montar a lista). Três arquivos no cadastro da profissional estouravam o teto padrão
+  de 1 MB da server action: `next.config.ts` sobe para 4 MB (a Vercel aceita 4,5 MB), e
+  `MAX_ARQUIVO_BYTES` acompanha. Ao mudar o que o cadastro pede, termos e privacidade mudam junto.
 - **Mensalidade da profissional** (`lib/assinaturas/planos.ts`, fonte única dos valores):
   R$ 17,99/mês, ou R$ 14,99 × 12 no anual. O **anual só aceita cartão** — parcelar é coisa de
   cartão; no Pix as 12 vezes seriam 12 cobranças avulsas. `Plano.metodos` manda, e a server
@@ -279,6 +290,12 @@ Regras de negócio que não são óbvias pelo código:
   destino do repasse. As colunas `asaasAccountId`/`asaasWalletId` ficam no schema porque três
   profissionais já têm conta aberta de antes; nada as lê no fluxo.
 
+- **Designar exige plano em dia, e a lista sugere quem tem menos diárias.** `atribuirManualmente`
+  recusa profissional sem `ativaAte` vigente (a mesma regra da fila automática); a tela já
+  desabilita a opção, o servidor confere de novo. `preparaOpcoesDeDesignacao`
+  (`lib/admin/designacao.ts`) ordena, por serviço, quem tem plano em dia **e** atende o tipo e a
+  cidade, da que tem menos diárias pela frente para a que tem mais; a primeira leva a estrela.
+  É sugestão: nada vem pré-selecionado, e a fila automática continua pela pontuação.
 - **Serviço designado pelo admin: ela confirma ou recusa em 3 h.** Não há vínculo de trabalho —
   a profissional não é obrigada a aceitar diária que não escolheu. `atribuirManualmente` grava
   `designadoEm` e `recusaAte` (`prazoDeRecusa`, em `lib/bookings/designacao.ts`: 3 h, nunca
@@ -319,9 +336,17 @@ Regras de negócio que não são óbvias pelo código:
 - **Profissional preferida** (`Booking.preferidaId`): a cliente escolhe entre quem já concluiu um
   serviço para ela. Vai para o topo da fila, mas passa pelos mesmos filtros de elegibilidade —
   se não estiver disponível no horário, a fila normal assume.
-- **Pós-obra** (`Booking.detalhesPosObra`): descrição obrigatória, mínimo de 60 caracteres. O
-  roteiro de perguntas e o exemplo ficam em `lib/servicos.ts`. Vendido só em 4 h e 6 h; acima
-  disso é orçamento.
+- **Pós-obra é somente sob análise** (desde 18/12/2026). Sem preço de tabela (`TABELA_BASE.POS_OBRA`
+  vazio) e sem agendamento pelo site: `SOB_ANALISE` em `lib/pricing/tabela.ts` faz o `/agendar`
+  trocar o formulário pelo contato no WhatsApp (com o roteiro de `ROTEIRO_POS_OBRA`), a capa
+  mostra "somente sob análise", e o schema de agendamento **recusa** o tipo — esconder o botão
+  não basta. `Booking.detalhesPosObra` e `Address.metragem` ficam só para os serviços antigos.
+  As `PricingRule` de pós-obra que já estão no banco não são lidas por ninguém; `npm run db:precos`
+  as apaga.
+- **Horário de início depende da duração** (`lib/horarios.ts`, usado pelo formulário e pelo
+  schema): diária de **4 h só em dois turnos, 8h–12h ou 13h–17h**; **6 h e 8 h dentro do horário
+  comercial, 8h às 18h** (início em passos de 30 min, terminando até 18h). Passeio do dog walker
+  tem horário livre. Série já criada mantém o horário que tinha.
 - **Dog walker**: vendido por passeio (30 min ou 1 h), não por hora, e fora da tabela da capa.
   Sábado e domingo custam 30% a mais (`ACRESCIMO_FIM_DE_SEMANA` em `lib/pricing/tabela.ts`).
   O acréscimo é recalculado no servidor a partir da data gravada — o formulário só o exibe.

@@ -7,6 +7,7 @@ import { BUCKET, urlAssinada, type BucketName } from "@/lib/storage";
 import { formatData, formatInstante } from "@/lib/format";
 import { STATUS_PROFISSIONAL } from "@/lib/professionals";
 import { TIPOS_CHAVE_PIX, TIPOS_SERVICO } from "@/lib/validation/profissional";
+import { LABEL_COMO_CONHECEU } from "@/lib/validation/cadastro-comum";
 import { Badge } from "@/components/ui/badge";
 import { AcoesProfissional } from "./acoes";
 
@@ -14,6 +15,12 @@ export const metadata: Metadata = { title: "Profissional" };
 
 const LABEL_TIPO = Object.fromEntries(TIPOS_SERVICO.map((t) => [t.value, t.label]));
 const LABEL_PIX = Object.fromEntries(TIPOS_CHAVE_PIX.map((t) => [t.value, t.label]));
+const LABEL_DOCUMENTO: Record<string, string> = {
+  IDENTIDADE: "Documento com foto",
+  COMPROVANTE_ENDERECO: "Comprovante de residência",
+  CERTIDAO_ANTECEDENTES: "Certidão de antecedentes",
+  OUTRO: "Outro documento",
+};
 
 async function assinar(bucket: BucketName, path: string | null): Promise<string | null> {
   if (!path) return null;
@@ -52,7 +59,7 @@ export default async function ProfissionalDetalhePage({ params }: { params: Prom
       aprovadoEm: true,
       motivoReprovacao: true,
       criadoEm: true,
-      user: { select: { name: true, email: true, telefone: true } },
+      user: { select: { name: true, email: true, telefone: true, comoConheceu: true } },
       areas: { select: { serviceArea: { select: { cidade: true, bairro: true } } } },
       documentos: { select: { id: true, tipo: true, storagePath: true, nomeArquivo: true, enviadoEm: true } },
     },
@@ -99,6 +106,9 @@ export default async function ProfissionalDetalhePage({ params }: { params: Prom
           <dl className="grid gap-4 sm:grid-cols-2">
             <Campo rotulo="CPF">{cpfFmt}</Campo>
             <Campo rotulo="Nascimento">{p.dataNascimento ? formatData(p.dataNascimento) : "—"}</Campo>
+            <Campo rotulo="Como nos conheceu">
+              {p.user.comoConheceu ? LABEL_COMO_CONHECEU[p.user.comoConheceu] : "—"}
+            </Campo>
             <Campo rotulo="Tipos de serviço">
               {p.tiposServico.map((t) => LABEL_TIPO[t] ?? t).join(", ") || "—"}
             </Campo>
@@ -134,10 +144,10 @@ export default async function ProfissionalDetalhePage({ params }: { params: Prom
                 <li key={d.id}>
                   {d.url ? (
                     <a href={d.url} target="_blank" rel="noreferrer" className="text-marinho-700 hover:underline">
-                      {d.nomeArquivo ?? d.tipo}
+                      {LABEL_DOCUMENTO[d.tipo] ?? d.tipo}
                     </a>
                   ) : (
-                    <span className="text-areia-400">{d.nomeArquivo ?? d.tipo} (indisponível)</span>
+                    <span className="text-areia-400">{LABEL_DOCUMENTO[d.tipo] ?? d.tipo} (indisponível)</span>
                   )}
                 </li>
               ))}

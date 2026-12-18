@@ -7,7 +7,7 @@ export default function TermosPage() {
   return (
     <article className="space-y-4 text-areia-700">
       <h1 className="titulo text-3xl text-marinho-900">Termos de uso</h1>
-      <p className="text-sm text-areia-500">Última atualização: 10 de dezembro de 2026.</p>
+      <p className="text-sm text-areia-500">Última atualização: 18 de dezembro de 2026.</p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">1. O serviço</h2>
       <p>
@@ -16,6 +16,12 @@ export default function TermosPage() {
         (dog walker) e limpeza corporativa. A plataforma faz o encontro entre as partes, processa o
         pagamento e repassa o valor à profissional após a conclusão do serviço, retendo uma taxa de
         serviço.
+      </p>
+      <p>
+        As diárias de 4 horas são agendadas em dois turnos, das 8h às 12h ou das 13h às 17h; as de 6 e 8
+        horas, dentro do horário comercial, entre 8h e 18h. A limpeza pós-obra não tem preço de tabela nem
+        agendamento pelo site: é <strong>somente sob análise</strong>, e o valor é combinado pelo canal de
+        atendimento antes de qualquer cobrança.
       </p>
       <p>
         O contrato de prestação de serviço é firmado <strong>entre a cliente e a profissional</strong>. A
@@ -50,7 +56,8 @@ export default function TermosPage() {
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">3. Cadastro</h2>
       <p>
-        Para contratar ou prestar serviços é necessário criar uma conta com dados verdadeiros. As
+        Para contratar ou prestar serviços é necessário criar uma conta com dados verdadeiros, com e-mail
+        e celular válidos — são os canais de contato da plataforma — e comprovante de residência. As
         profissionais passam por aprovação manual e envio de documento com foto antes de receberem ofertas,
         e informam uma chave Pix pessoal, que é o único destino do repasse.
       </p>

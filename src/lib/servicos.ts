@@ -32,7 +32,7 @@ export const SERVICOS: Servico[] = [
     nome: "Pós-obra",
     foto: "/fotos/pos-obra.jpg",
     desc: "Limpeza pesada depois da reforma: respingo de tinta, resto de cimento e a poeira fina que fica no ar.",
-    resumo: "Depois da reforma: tinta, cimento e pó fino.",
+    resumo: "Depois da reforma. Somente sob análise.",
   },
   {
     tipo: "DOG_WALKER",
@@ -59,8 +59,9 @@ export function ehTipoValido(v: string | undefined): v is ServiceType {
 }
 
 /**
- * Roteiro do campo de pós-obra. São as perguntas que a profissional precisa ver
- * respondidas para decidir se aceita e para levar o produto e o EPI certos.
+ * O que perguntar sobre a obra. O pós-obra é sob análise, então isto vai na tela como
+ * "conte pelo WhatsApp": são as respostas que a equipe precisa para dar o valor e para a
+ * profissional levar o produto e o EPI certos.
  */
 export const ROTEIRO_POS_OBRA = [
   "Que obra foi: reforma, construção nova, só pintura?",
@@ -71,8 +72,4 @@ export const ROTEIRO_POS_OBRA = [
   "Se água e energia já estão ligadas.",
 ];
 
-export const EXEMPLO_POS_OBRA =
-  "Apartamento de 80 m² recém-reformado, 2 quartos, sala, cozinha e 2 banheiros. " +
-  "Trocamos todo o piso e lixamos drywall na sala, então tem muito pó fino em tudo. " +
-  "Sobrou respingo de tinta branca nos rodapés e cola de piso no chão da cozinha. " +
-  "O entulho já foi retirado. São 6 janelas e uma sacada com vidro. Água e luz ligadas.";
+export const MENSAGEM_WHATSAPP_POS_OBRA = "Olá! Quero um orçamento de limpeza pós-obra.";

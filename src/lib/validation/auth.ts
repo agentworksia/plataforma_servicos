@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { emailSchema } from "@/lib/validation/email";
+import { celularSchema, comoConheceuSchema } from "@/lib/validation/cadastro-comum";
 
 const digitos = (v: string) => v.replace(/\D/g, "");
 
@@ -35,11 +36,8 @@ export const cadastroClienteSchema = z
   .object({
     nome: z.string().trim().min(2, "Informe seu nome completo").max(120),
     email: emailSchema,
-    telefone: z
-      .string()
-      .trim()
-      .transform(digitos)
-      .refine((v) => v.length >= 10 && v.length <= 11, "Telefone com DDD (10 ou 11 dígitos)"),
+    telefone: celularSchema,
+    comoConheceu: comoConheceuSchema,
     senha: z.string().min(8, "Mínimo de 8 caracteres").max(72),
     confirmarSenha: z.string(),
     tipo: z.enum(["PF", "PJ"]),

@@ -23,6 +23,7 @@ const NAV_POR_PAPEL: Record<Role, NavItem[]> = {
   ADMIN: [
     { href: "/admin", label: "Visão geral" },
     { href: "/admin/dashboards", label: "Dashboards" },
+    { href: "/admin/clientes", label: "Clientes" },
     { href: "/admin/profissionais", label: "Profissionais" },
     { href: "/admin/ranking", label: "Ranking" },
     { href: "/admin/agendamentos", label: "Agendamentos" },

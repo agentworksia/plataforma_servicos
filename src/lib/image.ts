@@ -38,3 +38,19 @@ export async function downscaleImagem(file: File, maxLado = 1400, qualidade = 0.
   const nome = file.name.replace(/\.[^.]+$/, "") + ".jpg";
   return new File([blob], nome, { type: "image/jpeg" });
 }
+
+/** Reduz a imagem escolhida num `<input type="file">` antes do submit, trocando o arquivo do input. */
+export async function reduzirNoInput(ev: { currentTarget: HTMLInputElement }, maxLado: number): Promise<void> {
+  const input = ev.currentTarget;
+  const file = input.files?.[0];
+  if (!file || !file.type.startsWith("image/")) return;
+  try {
+    const menor = await downscaleImagem(file, maxLado);
+    if (menor === file) return;
+    const dt = new DataTransfer();
+    dt.items.add(menor);
+    input.files = dt.files;
+  } catch {
+    /* mantém o original; o backend valida tamanho/formato */
+  }
+}

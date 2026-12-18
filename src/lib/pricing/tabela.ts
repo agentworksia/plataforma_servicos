@@ -13,17 +13,28 @@ export type Duracao = (typeof DURACOES)[number];
 
 /**
  * Preço em centavos por tipo e duração, na praça-base (Curitiba e RMC).
- * Duração ausente = não vendida naquele serviço; no pós-obra isso significa orçamento.
+ * Duração ausente = não vendida naquele serviço.
  */
 export const TABELA_BASE: Record<ServiceType, Partial<Record<Duracao, number>>> = {
   DIARIA_PADRAO: { 240: 16_000, 360: 22_000, 480: 30_000 },
   PASSADORIA: { 240: 16_000, 360: 22_000, 480: 30_000 },
-  // Pós-obra é mais pesado e exige EPI e produto específico. Acima de 6 h a obra
-  // costuma pedir equipe, então sai da tabela e vira orçamento.
-  POS_OBRA: { 240: 28_000, 360: 35_000 },
+  // Pós-obra não tem preço de tabela desde 18/12/2026: varia demais de uma obra para
+  // outra, e o valor fixo saía errado para um dos lados. É só sob análise (SOB_ANALISE).
+  POS_OBRA: {},
   CORPORATIVA: { 240: 19_000, 360: 26_500, 480: 36_000 },
   DOG_WALKER: { 30: 4_500, 60: 6_000 },
 };
+
+/**
+ * Serviços sem agendamento pelo site: a cliente fala com a equipe pelo WhatsApp e o valor
+ * sai de uma análise da obra. O formulário mostra o contato no lugar do resto, e o
+ * servidor recusa o agendamento — não basta esconder o botão.
+ */
+export const SOB_ANALISE: readonly ServiceType[] = ["POS_OBRA"];
+
+export function ehSobAnalise(tipo: ServiceType): boolean {
+  return SOB_ANALISE.includes(tipo);
+}
 
 /**
  * Serviços que custam mais no sábado e no domingo, e o quanto sobe.
@@ -69,8 +80,8 @@ export function precoDeTabela(
   return Math.round(arredondaParaCinco(base * multiplicadorRegiao) * fatorDoDia(tipo, dataIso));
 }
 
-/** Menor preço publicado do tipo, para as vitrines de "a partir de". */
-export function precoMinimo(tipo: ServiceType, multiplicadorRegiao = 1): number {
+/** Menor preço publicado do tipo, para as vitrines de "a partir de". Null = sem tabela. */
+export function precoMinimo(tipo: ServiceType, multiplicadorRegiao = 1): number | null {
   const menor = duracoesDisponiveis(tipo)[0];
-  return precoDeTabela(tipo, menor, multiplicadorRegiao)!;
+  return menor === undefined ? null : precoDeTabela(tipo, menor, multiplicadorRegiao);
 }

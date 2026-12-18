@@ -4,8 +4,8 @@ import { requireRole } from "@/lib/auth/dal";
 import { formatDuracao, formatData, formatBRL, minutosParaHora, formatInstante } from "@/lib/format";
 import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
 import { reprocessarFila } from "@/lib/admin/bookings-actions";
-import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
-import { DesignarProfissional, type OpcaoProfissional } from "../designar-profissional";
+import { preparaOpcoesDeDesignacao } from "@/lib/admin/designacao";
+import { DesignarProfissional } from "../designar-profissional";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Aguardando" };
 export default async function AdminAguardandoPage() {
   await requireRole("ADMIN");
 
-  const [bookings, aprovadas, exigirAssinatura] = await Promise.all([
+  const [bookings, opcoesPara] = await Promise.all([
     db.booking.findMany({
       where: {
         OR: [
@@ -45,19 +45,8 @@ export default async function AdminAguardandoPage() {
         offers: { where: { status: "PENDENTE" }, select: { professional: { select: { user: { select: { name: true } } } } } },
       },
     }),
-    db.professionalProfile.findMany({
-      where: { status: "APROVADA" },
-      select: { id: true, user: { select: { name: true } }, assinatura: { select: { ativaAte: true } } },
-      orderBy: { user: { name: "asc" } },
-    }),
-    cobrancaJaValendo(),
+    preparaOpcoesDeDesignacao(),
   ]);
-
-  const opcoes: OpcaoProfissional[] = aprovadas.map((p) => ({
-    id: p.id,
-    nome: p.user.name ?? "—",
-    emDia: !exigirAssinatura || estaEmDia(p.assinatura),
-  }));
 
   return (
     <section>
@@ -104,7 +93,7 @@ export default async function AdminAguardandoPage() {
                     <input type="hidden" name="bookingId" value={b.id} />
                   </ActionForm>
                 )}
-                <DesignarProfissional bookingId={b.id} atual={b.professional?.user.name} opcoes={opcoes} />
+                <DesignarProfissional bookingId={b.id} atual={b.professional?.user.name} opcoes={opcoesPara(b)} />
               </div>
             </div>
           );

@@ -25,7 +25,6 @@ function dadosBooking(
   metodoPagamento: PaymentMethod,
   observacoes?: string,
   preferidaId?: string,
-  detalhesPosObra?: string,
 ) {
   return {
     tipoServico,
@@ -40,7 +39,6 @@ function dadosBooking(
     repasseProfissional: preco.repasseProfissional,
     observacoesCliente: observacoes ?? null,
     preferidaId: preferidaId ?? null,
-    detalhesPosObra: tipoServico === "POS_OBRA" ? (detalhesPosObra ?? null) : null,
   };
 }
 
@@ -54,8 +52,8 @@ export async function criarAgendamento(_prev: FormState, formData: FormData): Pr
 
   const campos = [
     "tipoServico", "enderecoId", "cep", "logradouro", "numero", "complemento", "bairro", "cidade",
-    "referencia", "metragem", "numeroComodos", "data", "inicio", "duracaoMinutos", "recorrencia",
-    "metodoPagamento", "observacoes", "preferidaId", "detalhesPosObra", "documento",
+    "referencia", "data", "inicio", "duracaoMinutos", "recorrencia",
+    "metodoPagamento", "observacoes", "preferidaId", "documento",
   ];
   const brutos = Object.fromEntries(campos.map((k) => [k, formData.get(k) ? String(formData.get(k)) : undefined]));
 
@@ -102,12 +100,6 @@ export async function criarAgendamento(_prev: FormState, formData: FormData): Pr
         uf: pracaPorNome(d.cidade!)?.uf ?? UF_PADRAO,
         referencia: d.referencia ?? null,
       },
-    });
-  }
-  if (d.tipoServico === "POS_OBRA" && (d.metragem || d.numeroComodos)) {
-    endereco = await db.address.update({
-      where: { id: endereco.id },
-      data: { metragem: d.metragem ?? endereco.metragem, numeroComodos: d.numeroComodos ?? endereco.numeroComodos },
     });
   }
 
@@ -161,7 +153,7 @@ export async function criarAgendamento(_prev: FormState, formData: FormData): Pr
         addressId: endereco.id,
         recorrencia: "AVULSA",
         data: dataDeInput(d.data),
-        ...dadosBooking(d.tipoServico, inicioMin, d.duracaoMinutos, preco, d.metodoPagamento, d.observacoes, preferidaId, d.detalhesPosObra),
+        ...dadosBooking(d.tipoServico, inicioMin, d.duracaoMinutos, preco, d.metodoPagamento, d.observacoes, preferidaId),
       },
     });
     // Nada é cobrado aqui: a cobrança nasce quando uma profissional aceita, porque é
@@ -202,7 +194,7 @@ export async function criarAgendamento(_prev: FormState, formData: FormData): Pr
           seriesId: serie.id,
           recorrencia: d.recorrencia,
           data,
-          ...dadosBooking(d.tipoServico, inicioMin, d.duracaoMinutos, preco, d.metodoPagamento, d.observacoes, preferidaId, d.detalhesPosObra),
+          ...dadosBooking(d.tipoServico, inicioMin, d.duracaoMinutos, preco, d.metodoPagamento, d.observacoes, preferidaId),
         },
       }),
     ),

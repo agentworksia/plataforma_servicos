@@ -60,6 +60,7 @@ export async function cadastroClienteAction(_prev: FormState, formData: FormData
     nome: String(formData.get("nome") ?? ""),
     email: String(formData.get("email") ?? ""),
     telefone: String(formData.get("telefone") ?? ""),
+    comoConheceu: String(formData.get("comoConheceu") ?? ""),
     tipo: String(formData.get("tipo") ?? "PF"),
     cnpj: String(formData.get("cnpj") ?? ""),
     razaoSocial: String(formData.get("razaoSocial") ?? ""),
@@ -67,11 +68,14 @@ export async function cadastroClienteAction(_prev: FormState, formData: FormData
     confirmarSenha: String(formData.get("confirmarSenha") ?? ""),
     aceiteTermos: formData.get("aceiteTermos") === "on",
   };
-  const manter = { nome: brutos.nome, email: brutos.email, telefone: brutos.telefone, tipo: brutos.tipo, cnpj: brutos.cnpj, razaoSocial: brutos.razaoSocial };
+  const manter = { nome: brutos.nome, email: brutos.email, telefone: brutos.telefone, comoConheceu: brutos.comoConheceu, tipo: brutos.tipo, cnpj: brutos.cnpj, razaoSocial: brutos.razaoSocial };
 
   const parsed = cadastroClienteSchema.safeParse(brutos);
-  if (!parsed.success) {
-    return { errors: z.flattenError(parsed.error).fieldErrors, values: manter };
+  const comprovante = checarArquivo(formData.get("comprovanteResidencia"), MIME_DOCUMENTO, "o comprovante de residência");
+  if (!parsed.success || typeof comprovante === "string") {
+    const errors: Record<string, string[]> = parsed.success ? {} : { ...z.flattenError(parsed.error).fieldErrors };
+    if (typeof comprovante === "string") errors.comprovanteResidencia = [comprovante];
+    return { errors, values: manter };
   }
   const dados = parsed.data;
 
@@ -86,12 +90,22 @@ export async function cadastroClienteAction(_prev: FormState, formData: FormData
     return { errors: { email: ["Já existe uma conta com esse e-mail."] }, values: manter };
   }
 
+  // Mesmo bucket privado dos documentos das profissionais: só o admin abre, por URL assinada.
+  const comprovantePath = `clientes/${crypto.randomUUID()}/comprovante-residencia.${extensao(comprovante)}`;
+  try {
+    await uploadArquivo(BUCKET.documentos, comprovantePath, comprovante, comprovante.type);
+  } catch (err) {
+    console.error("[cadastro cliente] upload do comprovante falhou", err);
+    return { message: "Não foi possível enviar o comprovante. Tente novamente.", values: manter };
+  }
+
   const agora = new Date();
   await db.user.create({
     data: {
       name: dados.nome,
       email: dados.email,
       telefone: dados.telefone,
+      comoConheceu: dados.comoConheceu,
       passwordHash: await bcrypt.hash(dados.senha, 10),
       role: "CLIENTE",
       aceiteTermosEm: agora,
@@ -101,6 +115,9 @@ export async function cadastroClienteAction(_prev: FormState, formData: FormData
           tipo: dados.tipo,
           cnpj: dados.tipo === "PJ" ? dados.cnpj : null,
           razaoSocial: dados.tipo === "PJ" ? dados.razaoSocial : null,
+          comprovanteResidenciaPath: comprovantePath,
+          comprovanteResidenciaNome: comprovante.name || null,
+          comprovanteResidenciaEm: agora,
         },
       },
     },
@@ -126,7 +143,7 @@ function extensao(file: File): string {
 
 function checarArquivo(valor: unknown, mimes: string[], label: string): File | string {
   if (!(valor instanceof File) || valor.size === 0) return `Envie ${label}.`;
-  if (valor.size > MAX_ARQUIVO_BYTES) return `${label}: tamanho máximo de 6 MB.`;
+  if (valor.size > MAX_ARQUIVO_BYTES) return `${label}: tamanho máximo de ${MAX_ARQUIVO_BYTES / 1024 / 1024} MB.`;
   if (!mimes.includes(valor.type)) return `${label}: formato não aceito (use JPG, PNG${mimes.includes("application/pdf") ? " ou PDF" : ""}).`;
   return valor;
 }
@@ -136,6 +153,7 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
     nome: String(formData.get("nome") ?? ""),
     email: String(formData.get("email") ?? ""),
     telefone: String(formData.get("telefone") ?? ""),
+    comoConheceu: String(formData.get("comoConheceu") ?? ""),
     cpf: String(formData.get("cpf") ?? ""),
     dataNascimento: String(formData.get("dataNascimento") ?? ""),
     bio: String(formData.get("bio") ?? ""),
@@ -159,6 +177,7 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
     nome: brutos.nome,
     email: brutos.email,
     telefone: brutos.telefone,
+    comoConheceu: brutos.comoConheceu,
     cpf: brutos.cpf,
     dataNascimento: brutos.dataNascimento,
     bio: brutos.bio,
@@ -189,9 +208,11 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
 
   const foto = checarArquivo(formData.get("fotoPerfil"), MIME_FOTO, "a foto de perfil");
   const documento = checarArquivo(formData.get("documento"), MIME_DOCUMENTO, "o documento com foto");
+  const comprovante = checarArquivo(formData.get("comprovanteResidencia"), MIME_DOCUMENTO, "o comprovante de residência");
   const errosArquivo: Record<string, string[]> = {};
   if (typeof foto === "string") errosArquivo.fotoPerfil = [foto];
   if (typeof documento === "string") errosArquivo.documento = [documento];
+  if (typeof comprovante === "string") errosArquivo.comprovanteResidencia = [comprovante];
   if (Object.keys(errosArquivo).length) return { errors: errosArquivo, values: manter };
 
   const jaExiste = await db.user.findUnique({ where: { email: dados.email }, select: { id: true } });
@@ -211,9 +232,11 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
   const marcador = crypto.randomUUID();
   const fotoPath = `pendentes/${marcador}/foto.${extensao(foto as File)}`;
   const docPath = `pendentes/${marcador}/documento.${extensao(documento as File)}`;
+  const comprovantePath = `pendentes/${marcador}/comprovante-residencia.${extensao(comprovante as File)}`;
   try {
     await uploadArquivo(BUCKET.perfil, fotoPath, foto as File, (foto as File).type);
     await uploadArquivo(BUCKET.documentos, docPath, documento as File, (documento as File).type);
+    await uploadArquivo(BUCKET.documentos, comprovantePath, comprovante as File, (comprovante as File).type);
   } catch (err) {
     console.error("[cadastro profissional] upload falhou", err);
     return { message: "Não foi possível enviar os arquivos. Tente novamente.", values: manter };
@@ -225,6 +248,7 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
       name: dados.nome,
       email: dados.email,
       telefone: dados.telefone,
+      comoConheceu: dados.comoConheceu,
       passwordHash: await bcrypt.hash(dados.senha, 10),
       role: "PROFISSIONAL",
       aceiteTermosEm: agora,
@@ -248,11 +272,18 @@ export async function cadastroProfissionalAction(_prev: FormState, formData: For
           fotoUrl: fotoPath,
           areas: { create: dados.serviceAreaIds.map((serviceAreaId) => ({ serviceAreaId })) },
           documentos: {
-            create: {
-              tipo: "IDENTIDADE",
-              storagePath: docPath,
-              nomeArquivo: (documento as File).name || null,
-            },
+            create: [
+              {
+                tipo: "IDENTIDADE",
+                storagePath: docPath,
+                nomeArquivo: (documento as File).name || null,
+              },
+              {
+                tipo: "COMPROVANTE_ENDERECO",
+                storagePath: comprovantePath,
+                nomeArquivo: (comprovante as File).name || null,
+              },
+            ],
           },
         },
       },

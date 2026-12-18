@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { cadastroProfissionalAction, type FormState } from "@/lib/auth/actions";
 import { TIPOS_CHAVE_PIX, TIPOS_SERVICO } from "@/lib/validation/profissional";
-import { downscaleImagem } from "@/lib/image";
+import { reduzirNoInput } from "@/lib/image";
+import { CampoComoConheceu, CampoComprovanteResidencia } from "@/components/campos-cadastro";
 import { Button } from "@/components/ui/button";
 import { CampoEmail } from "@/components/ui/campo-email";
 import { CampoSenha } from "@/components/ui/campo-senha";
@@ -20,22 +21,6 @@ const ESTADOS = [
 
 function Erro({ msg }: { msg?: string }) {
   return msg ? <p className="text-sm text-red-600">{msg}</p> : null;
-}
-
-// Reduz a imagem escolhida antes do submit, trocando o arquivo do input.
-async function reduzirNoInput(ev: React.ChangeEvent<HTMLInputElement>, maxLado: number) {
-  const input = ev.currentTarget;
-  const file = input.files?.[0];
-  if (!file || !file.type.startsWith("image/")) return;
-  try {
-    const menor = await downscaleImagem(file, maxLado);
-    if (menor === file) return;
-    const dt = new DataTransfer();
-    dt.items.add(menor);
-    input.files = dt.files;
-  } catch {
-    /* mantém o original; o backend valida tamanho/formato */
-  }
 }
 
 export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
@@ -64,8 +49,8 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
             <Erro msg={e.email?.[0]} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="telefone">WhatsApp (com DDD)</Label>
-            <Input id="telefone" name="telefone" type="tel" defaultValue={v("telefone")} placeholder="41 99999-9999" required />
+            <Label htmlFor="telefone">Celular / WhatsApp (com DDD)</Label>
+            <Input id="telefone" name="telefone" type="tel" inputMode="tel" defaultValue={v("telefone")} placeholder="41 99999-9999" required />
             <Erro msg={e.telefone?.[0]} />
           </div>
           <div className="space-y-1.5">
@@ -89,6 +74,7 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
             <Erro msg={e.confirmarSenha?.[0]} />
           </div>
         </div>
+        <CampoComoConheceu valor={v("comoConheceu")} erro={e.comoConheceu?.[0]} />
       </section>
 
       <section className="space-y-4">
@@ -172,8 +158,8 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
       <section className="space-y-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-areia-500">Seu endereço</h2>
         <p className="text-sm leading-relaxed text-areia-600">
-          Esses dados abrem a conta que recebe o seu pagamento. Eles vão para o provedor financeiro
-          e não aparecem para as clientes.
+          Usamos o endereço para organizar as ofertas pela região onde você mora. Ele não aparece
+          para as clientes.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -211,6 +197,7 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
             <Erro msg={e.uf?.[0]} />
           </div>
         </div>
+        <CampoComprovanteResidencia erro={e.comprovanteResidencia?.[0]} />
       </section>
 
       <section className="space-y-4">
@@ -267,7 +254,7 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
         <Erro msg={e.aceiteTermos?.[0]} />
         <label className="flex items-start gap-2 text-sm text-areia-700">
           <input type="checkbox" name="consentimentoDocumentos" className="mt-1" required />
-          <span>Autorizo o envio e a guarda dos meus documentos para verificação de identidade.</span>
+          <span>Autorizo o envio e a guarda dos meus documentos (identidade e comprovante de residência) para verificação do cadastro.</span>
         </label>
         <Erro msg={e.consentimentoDocumentos?.[0]} />
       </section>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { emailSchema } from "@/lib/validation/email";
+import { celularSchema, comoConheceuSchema } from "@/lib/validation/cadastro-comum";
 
 const digitos = (v: string) => v.replace(/\D/g, "");
 
@@ -32,11 +33,8 @@ export const cadastroProfissionalSchema = z
   .object({
     nome: z.string().trim().min(2, "Informe seu nome completo").max(120),
     email: emailSchema,
-    telefone: z
-      .string()
-      .trim()
-      .transform(digitos)
-      .refine((v) => v.length >= 10 && v.length <= 11, "Telefone com DDD (10 ou 11 dígitos)"),
+    telefone: celularSchema,
+    comoConheceu: comoConheceuSchema,
     cpf: z
       .string()
       .trim()
@@ -80,6 +78,8 @@ export const cadastroProfissionalSchema = z
 export type CadastroProfissionalInput = z.infer<typeof cadastroProfissionalSchema>;
 
 // Regras dos arquivos (validadas na server action, não no zod).
-export const MAX_ARQUIVO_BYTES = 6 * 1024 * 1024;
+// 4 MB, e não mais: a server action inteira tem teto de 4 MB (next.config.ts), abaixo
+// dos 4,5 MB que a Vercel aceita por requisição. As imagens já saem reduzidas do navegador.
+export const MAX_ARQUIVO_BYTES = 4 * 1024 * 1024;
 export const MIME_FOTO = ["image/jpeg", "image/png", "image/webp"];
 export const MIME_DOCUMENTO = [...MIME_FOTO, "application/pdf"];

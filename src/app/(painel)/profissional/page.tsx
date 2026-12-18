@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/dal";
 import {
   formatDuracao,
   formatData,
+  formatDiaLocal,
   formatBRL,
   formatInstante,
   hojeEmBrasilia,
@@ -19,6 +20,8 @@ import { ActionForm } from "@/components/action-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ProfessionalStatus } from "@/generated/prisma/enums";
 import { MARCA } from "@/lib/marca";
+import { estaEmDia, PLANOS } from "@/lib/assinaturas";
+import { Badge } from "@/components/ui/badge";
 
 export const metadata: Metadata = { title: "Ofertas de serviço" };
 
@@ -45,7 +48,11 @@ export default async function ProfissionalPage() {
   const user = await requireRole("PROFISSIONAL");
   const perfil = await db.professionalProfile.findUnique({
     where: { userId: user.id },
-    select: { id: true, status: true },
+    select: {
+      id: true,
+      status: true,
+      assinatura: { select: { plano: true, status: true, ativaAte: true } },
+    },
   });
   const aviso = perfil ? AVISO[perfil.status] : null;
   const contaAtiva = perfil?.status === "APROVADA";
@@ -159,6 +166,8 @@ export default async function ProfissionalPage() {
         <h1 className="titulo text-2xl text-marinho-900">Ofertas de serviço</h1>
         <p className="mt-1 text-areia-600">Aceite ou recuse cada oferta dentro do prazo.</p>
       </div>
+
+      {perfil && <SituacaoPlano assinatura={perfil.assinatura} />}
 
       {aviso && (
         <div className={`rounded-xl border p-4 ${aviso.cor}`}>
@@ -356,5 +365,55 @@ export default async function ProfissionalPage() {
         )}
       </div>
     </section>
+  );
+}
+
+type AssinaturaResumo = { plano: keyof typeof PLANOS; status: string; ativaAte: Date | null } | null;
+
+/**
+ * Resumo do plano no topo do painel. Antes ele só existia em /profissional/assinatura, e
+ * quem deixava vencer descobria pela falta de ofertas. Quem manda é `ativaAte` (ver
+ * estaEmDia), não o status: o status segue o período pago.
+ */
+function SituacaoPlano({ assinatura }: { assinatura: AssinaturaResumo }) {
+  const emDia = estaEmDia(assinatura);
+  const ate = assinatura?.ativaAte ? formatDiaLocal(assinatura.ativaAte) : null;
+
+  let badge: { label: string; cor: "verde" | "amarelo" | "vermelho" };
+  let texto: string;
+  if (emDia && assinatura?.status === "CANCELADA") {
+    badge = { label: "Ativo até o fim do período", cor: "amarelo" };
+    texto = `Plano cancelado. Você recebe ofertas até ${ate}, depois disso o acesso encerra.`;
+  } else if (emDia) {
+    badge = { label: "Ativo", cor: "verde" };
+    texto = `Acesso pago até ${ate}.`;
+  } else if (assinatura?.status === "PENDENTE") {
+    badge = { label: "Pagamento pendente", cor: "amarelo" };
+    texto = "A cobrança do plano ainda não foi paga. Enquanto isso, seu perfil não recebe ofertas.";
+  } else if (assinatura) {
+    badge = { label: "Expirado", cor: "vermelho" };
+    texto = ate
+      ? `O acesso venceu em ${ate}. Sem plano em dia, seu perfil não recebe ofertas.`
+      : "Sem plano em dia, seu perfil não recebe ofertas.";
+  } else {
+    badge = { label: "Sem plano", cor: "vermelho" };
+    texto = "Você ainda não tem plano. Sem ele, seu perfil não recebe ofertas.";
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-areia-200 bg-white p-4">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-semibold text-areia-900">
+            Seu plano{assinatura ? `: ${PLANOS[assinatura.plano].nome}` : ""}
+          </p>
+          <Badge cor={badge.cor}>{badge.label}</Badge>
+        </div>
+        <p className="mt-1 text-sm text-areia-600">{texto}</p>
+      </div>
+      <Link href="/profissional/assinatura" className="text-sm font-medium text-marinho-700 hover:underline">
+        {emDia ? "Ver plano" : "Regularizar plano"}
+      </Link>
+    </div>
   );
 }

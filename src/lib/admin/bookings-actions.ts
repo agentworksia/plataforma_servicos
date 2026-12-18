@@ -7,6 +7,7 @@ import { atribuirProximaDaFila } from "@/lib/matching";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
 import { avisarDesignacao } from "@/lib/email/notificacoes";
 import { HORAS_PARA_RECUSAR, prazoDeRecusa } from "@/lib/bookings/designacao";
+import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
 import type { BookingStatus } from "@/generated/prisma/enums";
 
 export type AdminBookingState = { erro?: string; ok?: string } | undefined;
@@ -31,8 +32,16 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
   const professionalId = String(formData.get("professionalId") ?? "");
   if (!bookingId || !professionalId) return { erro: "Dados incompletos." };
 
-  const prof = await db.professionalProfile.findFirst({ where: { id: professionalId, status: "APROVADA" }, select: { id: true } });
+  const prof = await db.professionalProfile.findFirst({
+    where: { id: professionalId, status: "APROVADA" },
+    select: { id: true, assinatura: { select: { ativaAte: true } } },
+  });
   if (!prof) return { erro: "Profissional inválida ou não aprovada." };
+  // A mesma regra da fila automática: sem plano em dia não entra em serviço, nem pela mão
+  // do admin. A tela já desabilita a opção; isto barra o pedido montado fora dela.
+  if ((await cobrancaJaValendo()) && !estaEmDia(prof.assinatura)) {
+    return { erro: "Essa profissional está sem plano em dia e não pode ser designada." };
+  }
 
   const dados = await db.booking.findUnique({
     where: { id: bookingId },

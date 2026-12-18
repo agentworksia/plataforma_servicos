@@ -1,12 +1,11 @@
 import { z } from "zod";
-import { DURACOES, duracoesDisponiveis } from "@/lib/pricing/tabela";
+import { DURACOES, duracoesDisponiveis, ehSobAnalise } from "@/lib/pricing/tabela";
+import { horarioPermitido, MENSAGEM_HORARIO } from "@/lib/horarios";
+import { horaParaMinutos } from "@/lib/format";
 
 const digitos = (v: string) => v.replace(/\D/g, "");
 
 export const DURACOES_VALIDAS = DURACOES;
-
-/** Mínimo para o relato do pós-obra valer alguma coisa para quem vai executar. */
-export const MIN_DETALHES_POS_OBRA = 60;
 
 export const RECORRENCIAS = [
   { value: "AVULSA", label: "Avulsa (uma vez)" },
@@ -28,9 +27,6 @@ export const agendamentoSchema = z
     cidade: z.string().trim().max(120).optional(),
     referencia: z.string().trim().max(200).optional(),
 
-    metragem: z.coerce.number().int().positive().max(100000).optional(),
-    numeroComodos: z.coerce.number().int().positive().max(200).optional(),
-
     data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
     inicio: z.string().regex(/^\d{2}:\d{2}$/, "Horário inválido"),
     duracaoMinutos: z.coerce.number().refine((v) => (DURACOES_VALIDAS as readonly number[]).includes(v), "Duração inválida"),
@@ -47,14 +43,16 @@ export const agendamentoSchema = z
       .optional()
       .transform((v) => (v ? v : undefined)),
 
-    detalhesPosObra: z.string().trim().max(2000).optional(),
-
     // "" = sem preferência; a plataforma escolhe pela fila.
     preferidaId: z
       .string()
       .trim()
       .optional()
       .transform((v) => (v ? v : undefined)),
+  })
+  .refine((d) => !ehSobAnalise(d.tipoServico), {
+    error: "Esse serviço é só sob análise. Fale com a gente pelo WhatsApp para receber o valor.",
+    path: ["tipoServico"],
   })
   .refine(
     (d) =>
@@ -68,20 +66,21 @@ export const agendamentoSchema = z
   })
   .refine(
     (d) =>
+      ehSobAnalise(d.tipoServico) ||
       (duracoesDisponiveis(d.tipoServico) as readonly number[]).includes(d.duracaoMinutos),
     {
       error: "Essa duração não é vendida para o serviço escolhido.",
       path: ["duracaoMinutos"],
     },
   )
-  .refine(
-    (d) =>
-      d.tipoServico !== "POS_OBRA" ||
-      (d.detalhesPosObra?.length ?? 0) >= MIN_DETALHES_POS_OBRA,
-    {
-      error: `Descreva a obra e o que precisa ser limpo, com pelo menos ${MIN_DETALHES_POS_OBRA} caracteres. É isso que permite a profissional levar o produto certo.`,
-      path: ["detalhesPosObra"],
-    },
-  );
+  .superRefine((d, ctx) => {
+    if (horarioPermitido(d.duracaoMinutos, horaParaMinutos(d.inicio))) return;
+    ctx.addIssue({
+      code: "custom",
+      path: ["inicio"],
+      message: d.duracaoMinutos === 240 ? MENSAGEM_HORARIO["4h"] : MENSAGEM_HORARIO.comercial,
+    });
+  })
+;
 
 export type AgendamentoInput = z.infer<typeof agendamentoSchema>;

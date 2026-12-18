@@ -5,13 +5,15 @@ import { SiteFooter } from "@/components/site-footer";
 import { SeletorPreco } from "@/components/seletor-preco";
 import { MarcaAnimada } from "@/components/marca-animada";
 import { buttonVariants } from "@/components/ui/button";
-import { SERVICOS } from "@/lib/servicos";
+import { SERVICOS, MENSAGEM_WHATSAPP_POS_OBRA } from "@/lib/servicos";
 import {
   ACRESCIMO_FIM_DE_SEMANA,
   duracoesDisponiveis,
+  ehSobAnalise,
   precoDeTabela,
   precoMinimo,
 } from "@/lib/pricing/tabela";
+import { linkWhatsApp } from "@/lib/marca";
 import { formatBRLRedondo, formatDuracao } from "@/lib/format";
 import { CIDADES_SC } from "@/lib/regioes";
 import { cn } from "@/lib/utils";
@@ -99,41 +101,56 @@ export default function HomePage() {
         {/* Serviços --------------------------------------------------------- */}
         <section className="mx-auto max-w-6xl px-4 py-16">
           <h2 className="titulo-secao max-w-lg text-3xl text-marinho-900">
-            Cinco serviços, com preço fechado antes de você confirmar
+            Cinco serviços, e o preço antes de você confirmar
           </h2>
           <p className="mt-3 max-w-2xl leading-relaxed text-areia-600">
             Clique no serviço para agendar já com ele escolhido. Os valores abaixo são os de Curitiba.
+            O pós-obra é somente sob análise: o valor sai de uma conversa pelo WhatsApp.
           </p>
 
           <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {SERVICOS.map((s) => (
-              <li key={s.tipo}>
-                <Link
-                  href={`/agendar?tipo=${s.tipo}`}
-                  className="group flex h-full flex-col overflow-hidden rounded-cartao border border-areia-200 bg-white transition-colors hover:border-marinho-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marinho-600 focus-visible:ring-offset-2"
-                >
-                  <Image
-                    src={s.foto}
-                    alt=""
-                    width={800}
-                    height={600}
-                    className="aspect-[4/3] w-full object-cover"
-                  />
-                  <div className="flex flex-1 flex-col p-5">
-                    <h3 className="titulo-secao text-lg text-areia-900 group-hover:text-marinho-700">
-                      {s.nome}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-areia-600">{s.desc}</p>
-                    <p className="mt-auto pt-4 text-sm text-marinho-600">
-                      a partir de{" "}
-                      <span className="numeros titulo-secao text-lg text-marinho-800">
-                        {formatBRLRedondo(precoMinimo(s.tipo))}
-                      </span>
-                    </p>
-                  </div>
-                </Link>
-              </li>
-            ))}
+            {SERVICOS.map((s) => {
+              const analise = ehSobAnalise(s.tipo);
+              const minimo = precoMinimo(s.tipo);
+              return (
+                <li key={s.tipo}>
+                  <Link
+                    href={analise ? linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA) : `/agendar?tipo=${s.tipo}`}
+                    {...(analise ? { target: "_blank", rel: "noreferrer" } : {})}
+                    className="group flex h-full flex-col overflow-hidden rounded-cartao border border-areia-200 bg-white transition-colors hover:border-marinho-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marinho-600 focus-visible:ring-offset-2"
+                  >
+                    <Image
+                      src={s.foto}
+                      alt=""
+                      width={800}
+                      height={600}
+                      className="aspect-[4/3] w-full object-cover"
+                    />
+                    <div className="flex flex-1 flex-col p-5">
+                      <h3 className="titulo-secao text-lg text-areia-900 group-hover:text-marinho-700">
+                        {s.nome}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-areia-600">{s.desc}</p>
+                      {analise || minimo === null ? (
+                        <p className="mt-auto pt-4 text-sm text-marinho-600">
+                          Somente sob análise.{" "}
+                          <span className="font-medium text-marinho-800 underline underline-offset-2">
+                            Fale no WhatsApp
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="mt-auto pt-4 text-sm text-marinho-600">
+                          a partir de{" "}
+                          <span className="numeros titulo-secao text-lg text-marinho-800">
+                            {formatBRLRedondo(minimo)}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
 
@@ -180,7 +197,19 @@ export default function HomePage() {
                     <th scope="row" className="py-4 pr-4 font-medium text-areia-900">
                       {s.nome}
                     </th>
-                    {DURACOES_POR_HORA.map((h) => {
+                    {ehSobAnalise(s.tipo) ? (
+                      <td colSpan={DURACOES_POR_HORA.length} className="py-4 pr-4 text-sm text-areia-600">
+                        Somente sob análise —{" "}
+                        <a
+                          href={linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-marinho-700 underline underline-offset-2"
+                        >
+                          entre em contato pelo WhatsApp
+                        </a>
+                      </td>
+                    ) : DURACOES_POR_HORA.map((h) => {
                       const valor = precoDeTabela(s.tipo, h);
                       return (
                         <td key={h} className="numeros py-4 pr-4 text-marinho-800">
@@ -199,8 +228,8 @@ export default function HomePage() {
           </div>
 
           <p className="mt-6 max-w-2xl text-sm leading-relaxed text-areia-500">
-            Pós-obra acima de seis horas quase sempre pede equipe, então sai da tabela e passa por
-            orçamento — a plataforma avisa antes de cobrar qualquer coisa.
+            Pós-obra varia demais de uma obra para outra, então não tem preço de tabela: a equipe
+            conversa com você pelo WhatsApp e passa o valor antes de cobrar qualquer coisa.
           </p>
 
           <div className="mt-10 grid gap-6 rounded-cartao border border-areia-200 bg-white p-6 sm:grid-cols-[1fr_auto] sm:items-center">

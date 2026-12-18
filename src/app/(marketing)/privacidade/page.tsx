@@ -7,20 +7,27 @@ export default function PrivacidadePage() {
   return (
     <article className="space-y-4 text-areia-700">
       <h1 className="titulo text-3xl text-marinho-900">Política de Privacidade</h1>
-      <p className="text-sm text-areia-500">Última atualização: 10 de dezembro de 2026.</p>
+      <p className="text-sm text-areia-500">Última atualização: 18 de dezembro de 2026.</p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Dados que coletamos</h2>
       <p>
-        <strong>De quem contrata:</strong> nome, e-mail, WhatsApp e o endereço onde o serviço será
-        prestado. Para emitir a cobrança, também o CPF ou CNPJ de quem paga.
+        <strong>De quem contrata:</strong> nome, e-mail, celular (WhatsApp), comprovante de residência e o
+        endereço onde o serviço será prestado. Para emitir a cobrança, também o CPF ou CNPJ de quem paga.
       </p>
       <p>
         <strong>De quem presta o serviço:</strong> nome, e-mail, WhatsApp, CPF, data de nascimento, foto de
-        perfil, documento de identidade com foto, endereço residencial e a chave Pix para o repasse.
+        perfil, documento de identidade com foto, endereço residencial, comprovante de residência e a chave
+        Pix para o repasse.
+      </p>
+      <p>
+        Das duas partes perguntamos também como conheceram a plataforma (Instagram, TikTok, indicação,
+        Google ou outro). A resposta serve só para sabermos quais canais trazem pessoas até aqui.
       </p>
       <p>
         O documento com foto serve para confirmar que a pessoa é quem diz ser, antes de ela entrar na casa
-        de alguém. O endereço residencial serve para sabermos de onde ela atende e organizar a fila de
+        de alguém. O comprovante de residência, pedido de clientes e de profissionais, confirma que o
+        endereço informado é real — é a segurança de quem abre a casa e de quem vai até ela. O endereço
+        residencial da profissional serve para sabermos de onde ela atende e organizar a fila de
         ofertas por região. A chave Pix é o único destino do repasse: sem ela, não há como pagar o serviço
         concluído.
       </p>
@@ -36,12 +43,14 @@ export default function PrivacidadePage() {
           informações necessárias à emissão e à comprovação das cobranças.
         </li>
         <li>
-          <strong>Consentimento</strong> (art. 7º, I): envio e guarda do documento de identidade, aceito
-          de forma explícita no cadastro e revogável a qualquer momento.
+          <strong>Consentimento</strong> (art. 7º, I): envio e guarda do documento de identidade e do
+          comprovante de residência da profissional, aceito de forma explícita no cadastro e revogável a
+          qualquer momento.
         </li>
         <li>
-          <strong>Legítimo interesse</strong> (art. 7º, IX): prevenção a fraude e apuração de incidentes
-          relatados por clientes ou profissionais.
+          <strong>Legítimo interesse</strong> (art. 7º, IX): prevenção a fraude — incluída a conferência do
+          comprovante de residência da cliente — e apuração de incidentes relatados por clientes ou
+          profissionais.
         </li>
       </ul>
 
@@ -63,16 +72,17 @@ export default function PrivacidadePage() {
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Documentos e acesso</h2>
       <p>
-        Os documentos enviados pelas profissionais ficam em armazenamento privado e são abertos apenas pela
-        equipe de aprovação, por meio de links temporários. Não são compartilhados com clientes nem com
-        outras profissionais.
+        Os documentos enviados pelas profissionais e o comprovante de residência das clientes ficam em
+        armazenamento privado e são abertos apenas pela equipe da plataforma, por meio de links
+        temporários. Não são compartilhados com clientes nem com profissionais.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Por quanto tempo guardamos</h2>
       <p>
         Dados de conta, enquanto a conta existir. Encerrada a conta, apagamos o que não for necessário
         manter: registros financeiros de serviços pagos ficam cinco anos, por prazo prescricional e
-        obrigação fiscal, e os documentos de identidade são apagados em até 30 dias do encerramento.
+        obrigação fiscal, e os documentos de identidade e comprovantes de residência são apagados em até 30
+        dias do encerramento.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Cookies</h2>

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { cadastroClienteAction, type FormState } from "@/lib/auth/actions";
+import { CampoComoConheceu, CampoComprovanteResidencia } from "@/components/campos-cadastro";
 import { Button } from "@/components/ui/button";
 import { CampoEmail } from "@/components/ui/campo-email";
 import { CampoSenha } from "@/components/ui/campo-senha";
@@ -34,8 +35,8 @@ export function CadastroClienteForm() {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="telefone">WhatsApp (com DDD)</Label>
-        <Input id="telefone" name="telefone" type="tel" defaultValue={v("telefone")} autoComplete="tel" placeholder="41 99999-9999" required />
+        <Label htmlFor="telefone">Celular / WhatsApp (com DDD)</Label>
+        <Input id="telefone" name="telefone" type="tel" defaultValue={v("telefone")} autoComplete="tel" inputMode="tel" placeholder="41 99999-9999" required />
         <p className="text-xs text-areia-500">É por aqui que avisamos sobre o seu agendamento.</p>
         <Erro msg={e.telefone?.[0]} />
       </div>
@@ -68,6 +69,10 @@ export function CadastroClienteForm() {
           </div>
         </>
       )}
+
+      <CampoComprovanteResidencia erro={e.comprovanteResidencia?.[0]} />
+
+      <CampoComoConheceu valor={v("comoConheceu")} erro={e.comoConheceu?.[0]} />
 
       <div className="space-y-1.5">
         <Label htmlFor="senha">Senha</Label>
