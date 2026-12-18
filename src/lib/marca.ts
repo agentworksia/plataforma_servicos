@@ -20,8 +20,8 @@ export const MARCA = {
   contato: {
     email: "primediarias@gmail.com",
     /** Só dígitos, com DDI: é o formato que o link do WhatsApp exige. */
-    whatsapp: "5541995820502",
-    whatsappExibicao: "(41) 99582-0502",
+    whatsapp: "5541991360162",
+    whatsappExibicao: "(41) 99136-0162",
   },
 } as const;
 

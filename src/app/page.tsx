@@ -13,7 +13,8 @@ import {
   precoDeTabela,
   precoMinimo,
 } from "@/lib/pricing/tabela";
-import { linkWhatsApp } from "@/lib/marca";
+import { MARCA, linkWhatsApp } from "@/lib/marca";
+import { SITE_URL } from "@/lib/site";
 import { formatBRLRedondo, formatDuracao } from "@/lib/format";
 import { CIDADES_SC } from "@/lib/regioes";
 import { cn } from "@/lib/utils";
@@ -62,9 +63,35 @@ const SERVICOS_POR_HORA = SERVICOS.filter((s) => s.tipo !== "DOG_WALKER");
 const DURACOES_POR_HORA = duracoesDisponiveis("DIARIA_PADRAO");
 const ACRESCIMO_PASSEIO = ACRESCIMO_FIM_DE_SEMANA.DOG_WALKER ?? 0;
 
+// Dados estruturados: é daqui que o Google tira telefone, e-mail e área atendida para o
+// painel de resultado da busca. O número sai de MARCA, então trocar lá atualiza aqui.
+const DADOS_ESTRUTURADOS = {
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  name: MARCA.nome,
+  url: SITE_URL,
+  logo: new URL(MARCA.logo, SITE_URL).toString(),
+  image: new URL(MARCA.logo, SITE_URL).toString(),
+  description: MARCA.descricaoCurta,
+  telephone: `+${MARCA.contato.whatsapp}`,
+  email: MARCA.contato.email,
+  areaServed: MARCA.regiao,
+  contactPoint: {
+    "@type": "ContactPoint",
+    telephone: `+${MARCA.contato.whatsapp}`,
+    contactType: "customer service",
+    areaServed: "BR",
+    availableLanguage: "Portuguese",
+  },
+};
+
 export default function HomePage() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(DADOS_ESTRUTURADOS).replace(/</g, "\\u003c") }}
+      />
       <SiteHeader />
 
       <main className="flex-1">
