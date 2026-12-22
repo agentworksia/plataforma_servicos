@@ -1,6 +1,7 @@
-// Tabela-base de preços. Fonte única: consumida pelo seed (para popular PricingRule) e
-// pelas telas públicas de preço. Sem "server-only" de propósito — o seletor de preço da
-// capa e o resumo do agendamento são componentes de cliente.
+// Tabela INICIAL de preços: só popula PricingRule quando uma região nasce (seed ou
+// /admin/regioes). O preço em vigor é o do banco, editado em /admin/precos, e as telas o
+// recebem de `pricing/vitrine.ts` — nunca mostre TABELA_BASE para a cliente.
+// Sem "server-only": as regras de duração e fim de semana servem a componentes de cliente.
 
 import type { ServiceType } from "@/generated/prisma/enums";
 
@@ -80,8 +81,26 @@ export function precoDeTabela(
   return Math.round(arredondaParaCinco(base * multiplicadorRegiao) * fatorDoDia(tipo, dataIso));
 }
 
-/** Menor preço publicado do tipo, para as vitrines de "a partir de". Null = sem tabela. */
-export function precoMinimo(tipo: ServiceType, multiplicadorRegiao = 1): number | null {
-  const menor = duracoesDisponiveis(tipo)[0];
-  return menor === undefined ? null : precoDeTabela(tipo, menor, multiplicadorRegiao);
+/** Preços em vigor numa região, em centavos e ainda sem o fator do dia. Ausente = não vendido. */
+export type PrecosPublicados = Partial<Record<ServiceType, Partial<Record<Duracao, number>>>>;
+
+export function duracoesPublicadas(precos: PrecosPublicados, tipo: ServiceType): Duracao[] {
+  return duracoesDisponiveis(tipo).filter((d) => precos[tipo]?.[d] !== undefined);
+}
+
+/** Mesma conta e mesmo arredondamento de `calcularPreco`, para a tela bater com a cobrança. */
+export function precoNoDia(
+  precos: PrecosPublicados,
+  tipo: ServiceType,
+  duracao: Duracao,
+  dataIso?: string,
+): number | null {
+  const base = precos[tipo]?.[duracao];
+  return base === undefined ? null : Math.round(base * fatorDoDia(tipo, dataIso));
+}
+
+/** Menor preço do tipo, para o "a partir de" da capa. Null = não vendido na região. */
+export function precoMinimo(precos: PrecosPublicados, tipo: ServiceType): number | null {
+  const valores = duracoesPublicadas(precos, tipo).map((d) => precoNoDia(precos, tipo, d)!);
+  return valores.length ? Math.min(...valores) : null;
 }

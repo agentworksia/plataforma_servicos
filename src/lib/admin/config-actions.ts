@@ -13,6 +13,12 @@ export type ConfigState = { erro?: string } | undefined;
 
 const TIPOS = Object.keys(TABELA_BASE) as ServiceType[];
 
+/** Telas que mostram preço: a capa e o agendamento. */
+function revalidarVitrine(): void {
+  revalidatePath("/");
+  revalidatePath("/agendar");
+}
+
 const precoSchema = z.object({
   id: z.string().min(1),
   valorReais: z.coerce.number().min(0).max(100000),
@@ -46,6 +52,7 @@ export async function atualizarPreco(_prev: ConfigState, formData: FormData): Pr
     },
   });
   revalidatePath("/admin/precos");
+  revalidarVitrine();
   return undefined;
 }
 
@@ -56,6 +63,7 @@ export async function alternarRegiao(_prev: ConfigState, formData: FormData): Pr
   const area = await db.serviceArea.findUnique({ where: { id }, select: { ativo: true } });
   if (!area) return { erro: "Região não encontrada." };
   await db.serviceArea.update({ where: { id }, data: { ativo: !area.ativo } });
+  revalidarVitrine();
   revalidatePath("/admin/regioes");
   return undefined;
 }
@@ -99,6 +107,7 @@ export async function criarRegiao(_prev: ConfigState, formData: FormData): Promi
   });
   revalidatePath("/admin/regioes");
   revalidatePath("/admin/precos");
+  revalidarVitrine();
   return undefined;
 }
 
@@ -109,6 +118,7 @@ export async function removerRegiao(_prev: ConfigState, formData: FormData): Pro
   const emUso = await db.professionalServiceArea.count({ where: { serviceAreaId: id } });
   if (emUso > 0) return { erro: "Há profissionais vinculados a essa região. Desative-a em vez de remover." };
   await db.serviceArea.delete({ where: { id } });
+  revalidarVitrine();
   revalidatePath("/admin/regioes");
   return undefined;
 }

@@ -1,6 +1,6 @@
 // Aplica as praças e a tabela de preços no banco. Separado do seed de propósito:
 // o seed também cria usuários de demonstração com senha conhecida, e em produção só
-// se quer reaplicar preço. Rodar sozinho com `npm run db:precos`.
+// se quer completar a tabela. Rodar sozinho com `npm run db:precos`.
 
 import type { PrismaClient } from "../src/generated/prisma/client";
 import type { ServiceType } from "../src/generated/prisma/enums";
@@ -18,7 +18,7 @@ export async function aplicarTabelaDePrecos(db: PrismaClient): Promise<void> {
     // where compound com campo nullable não é aceito no upsert do Prisma; faz find + create.
     const existente = await db.serviceArea.findFirst({ where: { cidade: praca.nome, bairro: null } });
     const area = existente
-      ? await db.serviceArea.update({ where: { id: existente.id }, data: { ativo: true, uf: praca.uf } })
+      ? await db.serviceArea.update({ where: { id: existente.id }, data: { uf: praca.uf } })
       : await db.serviceArea.create({ data: { cidade: praca.nome, uf: praca.uf, ativo: true } });
 
     for (const tipo of TIPOS) {
@@ -50,8 +50,9 @@ export async function aplicarTabelaDePrecos(db: PrismaClient): Promise<void> {
             valorBase: valor,
             multiplicador: 1,
           },
-          // Reaplicar corrige preços antigos já gravados.
-          update: { valorBase: valor, multiplicador: 1, ativo: true },
+          // Preço que já existe é do admin (/admin/precos): reaplicar só cria o que falta.
+          // Antes sobrescrevia, e rodar o script apagava os reajustes feitos no painel.
+          update: {},
         });
       }
     }

@@ -9,16 +9,18 @@ import { SERVICOS, ROTEIRO_POS_OBRA, MENSAGEM_WHATSAPP_POS_OBRA, servicoPorTipo 
 import {
   ACRESCIMO_FIM_DE_SEMANA,
   duracoesDisponiveis,
+  duracoesPublicadas,
   ehFimDeSemana,
   ehSobAnalise,
-  precoDeTabela,
+  precoNoDia,
   type Duracao,
 } from "@/lib/pricing/tabela";
 import { horariosPermitidos, MENSAGEM_HORARIO } from "@/lib/horarios";
 import { formatBRLRedondo, formatDuracao, formatNota, horaParaMinutos, minutosParaHora } from "@/lib/format";
+import type { AreaComPrecos } from "@/lib/pricing/vitrine";
 import { linkWhatsApp, MARCA } from "@/lib/marca";
 import { buttonVariants } from "@/components/ui/button";
-import { pracaPorNome, CIDADES_PR, CIDADES_SC } from "@/lib/regioes";
+import { areaDoEndereco, CIDADES_PR, CIDADES_SC } from "@/lib/regioes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,12 +57,14 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
 
 export function AgendarForm({
   enderecos,
+  areas,
   profissionais,
   tipoInicial,
   tipoPessoa,
   documentoPendente,
 }: {
   enderecos: Endereco[];
+  areas: AreaComPrecos[];
   profissionais: Profissional[];
   tipoInicial: ServiceType;
   tipoPessoa: "PF" | "PJ";
@@ -76,11 +80,26 @@ export function AgendarForm({
   const [data, setData] = useState<string>(v("data"));
   const [enderecoId, setEnderecoId] = useState<string>(enderecos[0]?.id ?? "novo");
   const [cidadeNova, setCidadeNova] = useState<string>(v("cidade"));
+  const [bairroNovo, setBairroNovo] = useState<string>(v("bairro"));
   const [inicio, setInicio] = useState<string>(v("inicio") || "08:00");
   const usarNovo = enderecoId === "novo";
   const sobAnalise = ehSobAnalise(tipo);
 
-  const disponiveis = duracoesDisponiveis(tipo);
+  // O resumo precisa bater com o que o servidor vai cobrar: os preços vêm do banco e a
+  // área é achada pela mesma regra de lá. Enquanto a cidade do endereço novo não é
+  // escolhida, fica a tabela de Curitiba, com o aviso embaixo.
+  const enderecoSalvo = usarNovo ? undefined : enderecos.find((en) => en.id === enderecoId);
+  const cidadeEscolhida = usarNovo ? cidadeNova : (enderecoSalvo?.cidade ?? "");
+  const area = areaDoEndereco(
+    areas,
+    cidadeEscolhida || "Curitiba",
+    usarNovo ? bairroNovo : enderecoSalvo?.bairro,
+  );
+  const precos = area?.precos ?? {};
+
+  // Região sem o serviço: mantém as durações na tela e o resumo avisa que não há preço.
+  const publicadas = duracoesPublicadas(precos, tipo);
+  const disponiveis = publicadas.length ? publicadas : duracoesDisponiveis(tipo);
   // Se a duração marcada não é vendida no serviço novo, cai para a maior disponível.
   const duracaoEfetiva = disponiveis.includes(duracao) ? duracao : disponiveis[disponiveis.length - 1];
   // Diária de 4 h só de manhã ou de tarde; 6 h e 8 h dentro do horário comercial. Se o
@@ -88,17 +107,9 @@ export function AgendarForm({
   const inicios = duracaoEfetiva ? horariosPermitidos(duracaoEfetiva) : null;
   const inicioEfetivo =
     inicios && !inicios.includes(horaParaMinutos(inicio)) ? minutosParaHora(inicios[0]) : inicio;
-  // O resumo precisa bater com o que o servidor vai cobrar, e o servidor cobra pela
-  // praça do endereço: o litoral de SC é mais caro. Enquanto a cidade do endereço novo
-  // não é escolhida, fica a tabela de Curitiba, com o aviso embaixo.
-  const cidadeEscolhida = usarNovo
-    ? cidadeNova
-    : (enderecos.find((en) => en.id === enderecoId)?.cidade ?? "");
-  const praca = cidadeEscolhida ? pracaPorNome(cidadeEscolhida) : undefined;
-  const multiplicadorRegiao = praca?.multiplicadorRegiao ?? 1;
   // A data entra no cálculo porque o passeio custa mais no fim de semana. O servidor
   // recalcula de qualquer jeito; aqui é só para o cliente ver o preço certo antes de pagar.
-  const total = sobAnalise ? null : precoDeTabela(tipo, duracaoEfetiva, multiplicadorRegiao, data || undefined);
+  const total = sobAnalise ? null : precoNoDia(precos, tipo, duracaoEfetiva, data || undefined);
   const acrescimoFds = ACRESCIMO_FIM_DE_SEMANA[tipo];
   const fdsAplicado = !!acrescimoFds && !!data && ehFimDeSemana(data);
 
@@ -317,7 +328,13 @@ export function AgendarForm({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="bairro">Bairro</Label>
-                  <Input id="bairro" name="bairro" defaultValue={v("bairro")} required />
+                  <Input
+                    id="bairro"
+                    name="bairro"
+                    value={bairroNovo}
+                    onChange={(ev) => setBairroNovo(ev.target.value)}
+                    required
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="referencia">Ponto de referência (opcional)</Label>
@@ -484,14 +501,16 @@ export function AgendarForm({
               {sobAnalise ? "" : `, ${formatDuracao(duracaoEfetiva)}`}
             </p>
             <p key={total} className="troca numeros titulo mt-2 text-4xl text-marinho-900">
-              {total === null ? "Sob análise" : formatBRLRedondo(total)}
+              {total !== null ? formatBRLRedondo(total) : sobAnalise ? "Sob análise" : "Indisponível"}
             </p>
             <p className="mt-1 text-xs text-areia-500">
               {sobAnalise
                 ? "O valor sai depois de a equipe entender a obra, pelo WhatsApp."
-                : praca
-                  ? `Valor de ${praca.nome}.`
-                  : "Valor de Curitiba e RMC; o litoral de SC é 25% maior."}
+                : total === null
+                  ? `Não temos esse serviço em ${cidadeEscolhida || "Curitiba"} no momento.`
+                  : cidadeEscolhida
+                    ? `Valor de ${area?.cidade ?? cidadeEscolhida}.`
+                    : "Valor de Curitiba. Escolha a cidade para ver o da sua região."}
               {fdsAplicado ? " Já com os 30% de fim de semana." : ""}
             </p>
             {!sobAnalise && inicios && (

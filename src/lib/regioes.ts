@@ -72,6 +72,25 @@ export function pracaPorNome(cidade: string): Praca | undefined {
   return PRACAS.find((p) => chaveCidade(p.nome) === alvo);
 }
 
+/**
+ * Área que vale para um endereço: a do bairro, se houver; senão a da cidade. Usada pelo
+ * servidor ao cobrar e pelo formulário ao mostrar o preço — tem de ser a mesma regra.
+ */
+export function areaDoEndereco<T extends { cidade: string; bairro: string | null }>(
+  areas: T[],
+  cidade: string,
+  bairro?: string | null,
+): T | undefined {
+  const alvo = chaveCidade(cidade);
+  const daCidade = areas.filter((a) => chaveCidade(a.cidade) === alvo);
+  const alvoBairro = bairro?.trim().toLowerCase();
+  return (
+    (alvoBairro ? daCidade.find((a) => a.bairro?.toLowerCase() === alvoBairro) : undefined) ??
+    daCidade.find((a) => !a.bairro) ??
+    daCidade[0]
+  );
+}
+
 // Faixas de CEP (prefixo de 5 dígitos). Checagem grosseira, só pra captar lead cedo —
 // a confirmação real vem do CEP -> cidade cruzado com ServiceArea.ativo.
 const FAIXAS_CEP: Array<[number, number]> = [

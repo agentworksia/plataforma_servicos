@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { chaveCidade } from "@/lib/regioes";
+import { areaDoEndereco, chaveCidade } from "@/lib/regioes";
 
 /**
  * Áreas ativas de uma cidade — a de cidade e as de bairro, se houver.
@@ -29,14 +29,10 @@ export async function areasAtivasDaCidade(
  * regra por bairro, cai para a área a nível de cidade. Retorna null se a cidade não é atendida.
  */
 export async function resolverServiceArea(cidade: string, bairro?: string | null): Promise<string | null> {
-  const areas = await areasAtivasDaCidade(cidade);
-  if (areas.length === 0) return null;
-
-  if (bairro) {
-    const alvo = bairro.trim().toLowerCase();
-    const porBairro = areas.find((a) => a.bairro?.toLowerCase() === alvo);
-    if (porBairro) return porBairro.id;
-  }
-  const nivelCidade = areas.find((a) => !a.bairro);
-  return (nivelCidade ?? areas[0]).id;
+  const areas = await db.serviceArea.findMany({
+    where: { ativo: true },
+    select: { id: true, cidade: true, bairro: true },
+    orderBy: { criadoEm: "asc" },
+  });
+  return areaDoEndereco(areas, cidade, bairro)?.id ?? null;
 }

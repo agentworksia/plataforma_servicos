@@ -1,21 +1,18 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import Image from "next/image";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SeletorPreco } from "@/components/seletor-preco";
+import { TabelaPrecos } from "@/components/tabela-precos";
 import { MarcaAnimada } from "@/components/marca-animada";
 import { buttonVariants } from "@/components/ui/button";
 import { SERVICOS, MENSAGEM_WHATSAPP_POS_OBRA } from "@/lib/servicos";
-import {
-  ACRESCIMO_FIM_DE_SEMANA,
-  duracoesDisponiveis,
-  ehSobAnalise,
-  precoDeTabela,
-  precoMinimo,
-} from "@/lib/pricing/tabela";
+import { ehSobAnalise, precoMinimo } from "@/lib/pricing/tabela";
+import { agruparPorPreco, precosPorArea, type GrupoDePrecos } from "@/lib/pricing/vitrine";
 import { MARCA, linkWhatsApp } from "@/lib/marca";
 import { SITE_URL } from "@/lib/site";
-import { formatBRLRedondo, formatDuracao } from "@/lib/format";
+import { formatBRLRedondo } from "@/lib/format";
 import { CIDADES_SC } from "@/lib/regioes";
 import { cn } from "@/lib/utils";
 
@@ -57,12 +54,6 @@ const GARANTIAS = [
   },
 ];
 
-// A tabela por hora não comporta o passeio com cão, que é vendido por passeio e tem
-// regra de fim de semana. Ele ganha um bloco próprio logo abaixo dela.
-const SERVICOS_POR_HORA = SERVICOS.filter((s) => s.tipo !== "DOG_WALKER");
-const DURACOES_POR_HORA = duracoesDisponiveis("DIARIA_PADRAO");
-const ACRESCIMO_PASSEIO = ACRESCIMO_FIM_DE_SEMANA.DOG_WALKER ?? 0;
-
 // Dados estruturados: é daqui que o Google tira telefone, e-mail e área atendida para o
 // painel de resultado da busca. O número sai de MARCA, então trocar lá atualiza aqui.
 const DADOS_ESTRUTURADOS = {
@@ -85,7 +76,24 @@ const DADOS_ESTRUTURADOS = {
   },
 };
 
-export default function HomePage() {
+// Se o banco não responder, a capa abre sem preço. Mostrar um valor de reserva seria
+// repetir o erro que esta leitura corrige: anunciar o que não vai ser cobrado.
+async function carregarGrupos(): Promise<GrupoDePrecos[]> {
+  try {
+    return agruparPorPreco(await precosPorArea());
+  } catch (err) {
+    console.error("[capa] não foi possível ler os preços", err);
+    return [];
+  }
+}
+
+export default async function HomePage() {
+  // Preço muda no painel a qualquer hora: lido a cada visita, nunca congelado no build.
+  await connection();
+  const grupos = await carregarGrupos();
+  const precosCuritiba = grupos.find((g) => g.titulo === "Curitiba")?.precos ?? {};
+  const temDiaria = precoMinimo(precosCuritiba, "DIARIA_PADRAO") !== null;
+
   return (
     <>
       <script
@@ -113,7 +121,13 @@ export default function HomePage() {
               </p>
 
               <div className="entra mt-8 max-w-md" style={{ animationDelay: "180ms" }}>
-                <SeletorPreco />
+                {temDiaria ? (
+                  <SeletorPreco precos={precosCuritiba} />
+                ) : (
+                  <Link href="/agendar" className={buttonVariants({ size: "lg" })}>
+                    Agendar uma diária
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -138,7 +152,7 @@ export default function HomePage() {
           <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
             {SERVICOS.map((s) => {
               const analise = ehSobAnalise(s.tipo);
-              const minimo = precoMinimo(s.tipo);
+              const minimo = precoMinimo(precosCuritiba, s.tipo);
               return (
                 <li key={s.tipo}>
                   <Link
@@ -158,13 +172,15 @@ export default function HomePage() {
                         {s.nome}
                       </h3>
                       <p className="mt-2 text-sm leading-relaxed text-areia-600">{s.desc}</p>
-                      {analise || minimo === null ? (
+                      {analise ? (
                         <p className="mt-auto pt-4 text-sm text-marinho-600">
                           Somente sob análise.{" "}
                           <span className="font-medium text-marinho-800 underline underline-offset-2">
                             Fale no WhatsApp
                           </span>
                         </p>
+                      ) : minimo === null ? (
+                        <p className="mt-auto pt-4 text-sm text-marinho-600">Veja o valor ao agendar.</p>
                       ) : (
                         <p className="mt-auto pt-4 text-sm text-marinho-600">
                           a partir de{" "}
@@ -201,93 +217,17 @@ export default function HomePage() {
         <section id="precos" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
           <h2 className="titulo-secao max-w-lg text-3xl text-marinho-900">A tabela inteira, aqui</h2>
           <p className="mt-3 max-w-2xl leading-relaxed text-areia-600">
-            Valores de Curitiba e Região Metropolitana. É o valor final: não há taxa de visita nem
-            acréscimo depois. No litoral de Santa Catarina a tabela é 25% maior, e aparece já ajustada
-            quando você informa o endereço.
+            Escolha a sua região. É o valor final: não há taxa de visita nem acréscimo depois. Ao
+            agendar, o preço já aparece pela cidade do endereço.
           </p>
 
-          <div className="mt-10 overflow-x-auto">
-            <table className="w-full min-w-lg border-collapse text-left">
-              <thead>
-                <tr className="border-b border-areia-300">
-                  <th className="py-3 pr-4 text-sm font-medium text-areia-600">Serviço</th>
-                  {DURACOES_POR_HORA.map((h) => (
-                    <th key={h} className="py-3 pr-4 text-sm font-medium text-areia-600">
-                      {formatDuracao(h)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {SERVICOS_POR_HORA.map((s) => (
-                  <tr key={s.tipo} className="border-b border-areia-200">
-                    <th scope="row" className="py-4 pr-4 font-medium text-areia-900">
-                      {s.nome}
-                    </th>
-                    {ehSobAnalise(s.tipo) ? (
-                      <td colSpan={DURACOES_POR_HORA.length} className="py-4 pr-4 text-sm text-areia-600">
-                        Somente sob análise —{" "}
-                        <a
-                          href={linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-medium text-marinho-700 underline underline-offset-2"
-                        >
-                          entre em contato pelo WhatsApp
-                        </a>
-                      </td>
-                    ) : DURACOES_POR_HORA.map((h) => {
-                      const valor = precoDeTabela(s.tipo, h);
-                      return (
-                        <td key={h} className="numeros py-4 pr-4 text-marinho-800">
-                          {valor === null ? (
-                            <span className="text-areia-500">sob orçamento</span>
-                          ) : (
-                            formatBRLRedondo(valor)
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <p className="mt-6 max-w-2xl text-sm leading-relaxed text-areia-500">
-            Pós-obra varia demais de uma obra para outra, então não tem preço de tabela: a equipe
-            conversa com você pelo WhatsApp e passa o valor antes de cobrar qualquer coisa.
-          </p>
-
-          <div className="mt-10 grid gap-6 rounded-cartao border border-areia-200 bg-white p-6 sm:grid-cols-[1fr_auto] sm:items-center">
-            <div>
-              <h3 className="titulo-secao text-xl text-marinho-900">Passeio com o cão</h3>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-areia-600">
-                O dog walker é cobrado por passeio, não por hora. No sábado e no domingo o valor sobe{" "}
-                {Math.round(ACRESCIMO_PASSEIO * 100)}% — e já aparece ajustado assim que você escolhe a
-                data.
-              </p>
-            </div>
-            <ul className="flex gap-3">
-              {duracoesDisponiveis("DOG_WALKER").map((d) => {
-                const dia = precoDeTabela("DOG_WALKER", d)!;
-                return (
-                  <li
-                    key={d}
-                    className="min-w-28 rounded-botao border border-areia-200 px-4 py-3 text-center"
-                  >
-                    <span className="block text-xs text-areia-600">{formatDuracao(d)}</span>
-                    <span className="numeros titulo-secao mt-0.5 block text-xl text-marinho-800">
-                      {formatBRLRedondo(dia)}
-                    </span>
-                    <span className="numeros mt-1 block text-xs text-areia-500">
-                      fim de semana {formatBRLRedondo(Math.round(dia * (1 + ACRESCIMO_PASSEIO)))}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          {grupos.length > 0 ? (
+            <TabelaPrecos grupos={grupos} />
+          ) : (
+            <p className="mt-8 text-areia-700">
+              A tabela não carregou agora. O valor aparece ao agendar, antes de você confirmar.
+            </p>
+          )}
         </section>
 
         {/* Onde atendemos --------------------------------------------------- */}

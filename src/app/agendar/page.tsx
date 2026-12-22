@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth/dal";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { profissionaisJaAtenderam } from "@/lib/professionals/historico";
+import { precosPorArea } from "@/lib/pricing/vitrine";
 import { ehTipoValido } from "@/lib/servicos";
 import { CIDADES_PR, CIDADES_SC } from "@/lib/regioes";
 import { AgendarForm } from "./agendar-form";
@@ -32,6 +33,7 @@ export default async function AgendarPage({
   const tipoPessoa = cliente?.tipo ?? "PF";
   const documentoPendente = !(tipoPessoa === "PJ" ? cliente?.cnpj : cliente?.cpf);
   const profissionais = cliente ? await profissionaisJaAtenderam(cliente.id) : [];
+  const areas = await precosPorArea();
 
   return (
     <>
@@ -47,6 +49,7 @@ export default async function AgendarPage({
         <div className="mt-8">
           <AgendarForm
             enderecos={enderecos}
+            areas={areas}
             profissionais={profissionais}
             tipoInicial={ehTipoValido(tipo) ? tipo : "DIARIA_PADRAO"}
             tipoPessoa={tipoPessoa}

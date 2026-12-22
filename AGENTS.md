@@ -55,7 +55,8 @@ src/
     marca.ts             nome comercial da plataforma (fonte única)
     auth/                config, dal (getSession/requireUser/requireRole), actions
     pricing/index.ts     preço = f(tipo, duração, região) + extras − taxa (lê PricingRule)
-    pricing/tabela.ts    tabela-base de Curitiba/RMC — usada pelo seed e pelas telas públicas
+    pricing/tabela.ts    tabela inicial (só para região nova) + regras de duração e fim de semana
+    pricing/vitrine.ts   preços em vigor, do banco, para a capa e o /agendar
     ranking/             pontuação interna das profissionais (só o admin vê)
     matching/            fila de elegibilidade + atribuição
     payments/            interface + provider fake
@@ -82,9 +83,14 @@ public/fotos/            fotos dos serviços (Unsplash, licença livre)
   Use `hojeEmBrasilia()`; para hora do dia, `minutosAgoraEmBrasilia()`.
 - Horários na agenda **e duração do serviço**: `Int` = minutos. Duração em minutos porque o
   dog walker vende meia hora — `formatDuracao()` traduz para "30 min" / "4 h" na tela.
-- Preço vem de `lib/pricing/tabela.ts`. `null` ali significa "não vendido nessa duração" e vira
-  orçamento — é assim que pós-obra de 8 h sai da tabela. O seed grava o preço de praça já
-  calculado em `valorBase` com `multiplicador` 1, para o que o admin edita ser o que o cliente vê.
+- **O preço em vigor é o do banco (`PricingRule`), editado em `/admin/precos`.** Capa, `/agendar` e
+  cobrança leem dele: telas por `lib/pricing/vitrine.ts`, cobrança por `calcularPreco`, com a mesma
+  regra de área (`areaDoEndereco`) e o mesmo arredondamento. `TABELA_BASE` (`lib/pricing/tabela.ts`)
+  é só o valor inicial de uma região nova — nunca a mostre para a cliente. Até 22/12/2026 as telas
+  a usavam: o painel subiu a diária de 6 h de Curitiba para R$ 240, o site seguiu mostrando R$ 220
+  e duas clientes foram cobradas acima do que viram. A capa agrupa sozinha as cidades de tabela
+  igual; cidade com preço próprio ganha aba. Seed e `db:precos` só criam regra que falta, não
+  sobrescrevem preço do painel nem reativam região.
 - **Repasse é por regra de preço** (`PricingRule.repassePct`), editável em `/admin/precos`:
   praça e tipo de serviço têm margens diferentes. `null` segue `Setting.TAXA_PLATAFORMA_PCT`,
   então a tabela inteira nasce no padrão e o admin só preenche a exceção. O percentual é o da
