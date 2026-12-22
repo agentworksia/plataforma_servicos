@@ -9,6 +9,8 @@ import { passarOfertasVencidas } from "@/lib/matching/serie";
 import { renovarFaturas, sincronizarStatusDasAssinaturas } from "@/lib/assinaturas";
 import { getSetting } from "@/lib/settings";
 import { comTrava } from "@/lib/trava";
+import { preparar } from "@/lib/whatsapp";
+import { avisarRepasse, lembrarVespera } from "@/lib/whatsapp/avisos";
 
 export const maxDuration = 60;
 
@@ -43,7 +45,8 @@ async function autorizado(request: Request): Promise<boolean> {
  *   5. confirma os repasses que o banco ainda estava processando;
  *   6. refaz as devoluções recusadas e confere as que estão em andamento;
  *   7. põe o status das assinaturas de acordo com o período pago;
- *   8. traz a fatura do próximo mês da mensalidade e avisa a profissional.
+ *   8. traz a fatura do próximo mês da mensalidade e avisa a profissional;
+ *   9. lembra a cliente do serviço de amanhã e prepara a conta do WhatsApp até ela ficar pronta.
  *
  * Roda a cada 5 minutos pelo agendador do Supabase; a chamada diária da Vercel (vercel.json)
  * é reserva. Sem credencial válida recusa tudo, senão qualquer pessoa dispara cobrança e
@@ -78,6 +81,8 @@ async function rodar() {
     estornos: await etapa("estornos", retomarEstornos),
     assinaturas: await etapa("assinaturas", sincronizarStatusDasAssinaturas),
     renovacoes: await etapa("renovacoes", () => renovarFaturas()),
+    vesperas: await etapa("vesperas", lembrarVespera),
+    whatsapp: await etapa("whatsapp", preparar),
   };
 }
 
@@ -130,6 +135,7 @@ async function confirmarRepassesEmTransito(): Promise<number> {
       const status = await payments.consultarRepasse(p.providerId);
       if (status === "PAGO") {
         await db.payout.update({ where: { id: p.id }, data: { status: "PAGO", pagoEm: new Date() } });
+        await avisarRepasse(p.id);
         confirmados++;
       } else if (status === "FALHOU") {
         // Volta a pendente: o dinheiro não saiu, então o repasse ainda é devido.

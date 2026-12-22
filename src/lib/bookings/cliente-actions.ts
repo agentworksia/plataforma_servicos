@@ -7,6 +7,7 @@ import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
 import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
 import { cancelarComPolitica } from "@/lib/bookings/cancelamento";
+import { avisarCancelamento, situacaoDoValor } from "@/lib/whatsapp/avisos";
 
 export type BookingClienteState = { erro?: string } | undefined;
 
@@ -52,6 +53,8 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
             ? "Cancelado pela cliente dentro do prazo — <strong>o Asaas recusou a devolução</strong>. O site vai tentar de novo de hora em hora."
             : "Cancelado pela cliente dentro do prazo — não havia pagamento a devolver.",
   );
+
+  await avisarCancelamento(bookingId, situacaoDoValor(b.payment?.status === "PAGO_RETIDO", estorno));
 
   revalidatePath(`/cliente/agendamentos/${bookingId}`);
   revalidatePath("/cliente");

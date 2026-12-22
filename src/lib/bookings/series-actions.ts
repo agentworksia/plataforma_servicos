@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
 import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
 import { cancelarComPolitica } from "@/lib/bookings/cancelamento";
+import { avisarCancelamento } from "@/lib/whatsapp/avisos";
 
 export type SerieState = { erro?: string } | undefined;
 
@@ -58,6 +59,12 @@ export async function cancelarSerie(_prev: SerieState, formData: FormData): Prom
         `${reembolsadas} estornada(s) (canceladas com mais de ${prazoHoras} h de antecedência); ` +
         `${semEstorno} sem estorno (não pagas ou dentro do prazo de ${prazoHoras} h).` +
         (recusadas ? ` <strong>${recusadas} com devolução recusada pelo Asaas</strong>; o site tenta de novo de hora em hora.` : ""),
+    );
+    const pagas = futuras.filter((b) => b.payment?.status === "PAGO_RETIDO").length;
+    await avisarCancelamento(
+      futuras[0].id,
+      `série encerrada com ${futuras.length} ${futuras.length === 1 ? "data cancelada" : "datas canceladas"}, ` +
+        (pagas ? `devolução pedida para ${reembolsadas + recusadas} de ${pagas} já pagas` : "nada foi cobrado"),
     );
   }
 

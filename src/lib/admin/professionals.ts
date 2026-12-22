@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { env } from "@/lib/env";
 import { atribuirProximaDaFila } from "@/lib/matching";
+import { avisarAprovacao } from "@/lib/whatsapp/avisos";
 
 export type AcaoState = { erro?: string } | undefined;
 
@@ -48,6 +49,7 @@ async function mudarStatus(
     // que o repasse sai por Pix na chave pessoal dela, a subconta não tem uso nenhum no
     // fluxo de dinheiro. O que ela precisa ter é a chave Pix, e o cadastro já exige.
     await notificarAprovacao(profileId);
+    await avisarAprovacao(profileId);
   }
 
   // Suspender/reprovar não pode deixar oferta pendente de pé: a janela da oferta
