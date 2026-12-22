@@ -68,6 +68,10 @@ export class FakePaymentProvider implements PaymentProvider {
     console.info(`[payments:fake] assinatura cancelada ${providerId}`);
   }
 
+  async faturaDoCiclo(): Promise<null> {
+    return null;
+  }
+
   async criarParcelamento(input: ParcelamentoInput): Promise<AssinaturaCriada> {
     const providerId = `fake_inst_${input.assinaturaId}_${Date.now()}`;
     console.info(`[payments:fake] parcelamento criado ${providerId} (${input.parcelas}x)`);

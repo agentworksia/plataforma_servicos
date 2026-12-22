@@ -6,7 +6,7 @@ import { payments } from "@/lib/payments";
 import { criarCobrancaDoAceite, lembrarPagamentosVencendo, liberarAceitesNaoPagos } from "@/lib/bookings/cobranca";
 import { retomarEstornos } from "@/lib/bookings/estorno";
 import { passarOfertasVencidas } from "@/lib/matching/serie";
-import { sincronizarStatusDasAssinaturas } from "@/lib/assinaturas";
+import { renovarFaturas, sincronizarStatusDasAssinaturas } from "@/lib/assinaturas";
 import { getSetting } from "@/lib/settings";
 import { comTrava } from "@/lib/trava";
 
@@ -42,7 +42,8 @@ async function autorizado(request: Request): Promise<boolean> {
  *   4. cobra a próxima ocorrência das séries, perto da data;
  *   5. confirma os repasses que o banco ainda estava processando;
  *   6. refaz as devoluções recusadas e confere as que estão em andamento;
- *   7. põe o status das assinaturas de acordo com o período pago.
+ *   7. põe o status das assinaturas de acordo com o período pago;
+ *   8. traz a fatura do próximo mês da mensalidade e avisa a profissional.
  *
  * Roda a cada 5 minutos pelo agendador do Supabase; a chamada diária da Vercel (vercel.json)
  * é reserva. Sem credencial válida recusa tudo, senão qualquer pessoa dispara cobrança e
@@ -76,6 +77,7 @@ async function rodar() {
     repasses: await etapa("repasses", confirmarRepassesEmTransito),
     estornos: await etapa("estornos", retomarEstornos),
     assinaturas: await etapa("assinaturas", sincronizarStatusDasAssinaturas),
+    renovacoes: await etapa("renovacoes", () => renovarFaturas()),
   };
 }
 

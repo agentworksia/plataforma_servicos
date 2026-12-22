@@ -6,6 +6,7 @@ import type {
   AssinaturaInput,
   CobrancaCriada,
   CriarCobrancaInput,
+  FaturaAberta,
   LiberarRepasseInput,
   ParcelamentoInput,
   PaymentProvider,
@@ -301,6 +302,33 @@ export class AsaasPaymentProvider implements PaymentProvider {
 
   async cancelarAssinatura(providerId: string): Promise<void> {
     await this.chamar(`/subscriptions/${providerId}`, { method: "DELETE" });
+  }
+
+  async faturaDoCiclo(assinaturaProviderId: string, perto: Date): Promise<FaturaAberta | null> {
+    const lista = await this.chamar(`/subscriptions/${assinaturaProviderId}/payments?limit=100`);
+    const distancia = (c: Resposta) => Math.abs(new Date(`${String(c.dueDate)}T12:00:00Z`).getTime() - perto.getTime());
+    const doCiclo = ((lista.data as Resposta[] | undefined) ?? [])
+      .filter((c) => c.deleted !== true)
+      .sort((a, b) => distancia(a) - distancia(b))[0];
+    if (!doCiclo || !["PENDING", "OVERDUE"].includes(String(doCiclo.status))) return null;
+
+    const providerId = String(doCiclo.id);
+    let pixCopiaCola: string | undefined;
+    if (doCiclo.billingType === "PIX") {
+      try {
+        const qr = await this.chamar(`/payments/${providerId}/pixQrCode`);
+        pixCopiaCola = typeof qr.payload === "string" ? qr.payload : undefined;
+      } catch (err) {
+        console.error("[asaas] fatura da mensalidade sem QR do Pix", err);
+      }
+    }
+    return {
+      providerId,
+      valorCentavos: Math.round(Number(doCiclo.value) * 100),
+      vencimento: new Date(`${String(doCiclo.dueDate)}T12:00:00Z`),
+      checkoutUrl: typeof doCiclo.invoiceUrl === "string" ? doCiclo.invoiceUrl : undefined,
+      pixCopiaCola,
+    };
   }
 
   /**

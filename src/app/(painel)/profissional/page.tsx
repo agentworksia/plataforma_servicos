@@ -20,7 +20,7 @@ import { ActionForm } from "@/components/action-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ProfessionalStatus } from "@/generated/prisma/enums";
 import { MARCA } from "@/lib/marca";
-import { estaEmDia, PLANOS } from "@/lib/assinaturas";
+import { acessoAcabando, estaEmDia, PLANOS } from "@/lib/assinaturas";
 import { Badge } from "@/components/ui/badge";
 
 export const metadata: Metadata = { title: "Ofertas de serviço" };
@@ -51,7 +51,7 @@ export default async function ProfissionalPage() {
     select: {
       id: true,
       status: true,
-      assinatura: { select: { plano: true, status: true, ativaAte: true } },
+      assinatura: { select: { plano: true, status: true, ativaAte: true, checkoutUrl: true } },
     },
   });
   const aviso = perfil ? AVISO[perfil.status] : null;
@@ -368,7 +368,12 @@ export default async function ProfissionalPage() {
   );
 }
 
-type AssinaturaResumo = { plano: keyof typeof PLANOS; status: string; ativaAte: Date | null } | null;
+type AssinaturaResumo = {
+  plano: keyof typeof PLANOS;
+  status: string;
+  ativaAte: Date | null;
+  checkoutUrl: string | null;
+} | null;
 
 /**
  * Resumo do plano no topo do painel. Antes ele só existia em /profissional/assinatura, e
@@ -384,6 +389,9 @@ function SituacaoPlano({ assinatura }: { assinatura: AssinaturaResumo }) {
   if (emDia && assinatura?.status === "CANCELADA") {
     badge = { label: "Ativo até o fim do período", cor: "amarelo" };
     texto = `Plano cancelado. Você recebe ofertas até ${ate}, depois disso o acesso encerra.`;
+  } else if (emDia && assinatura?.checkoutUrl && assinatura.ativaAte && acessoAcabando(assinatura.ativaAte)) {
+    badge = { label: "Mensalidade em aberto", cor: "amarelo" };
+    texto = `Acesso pago até ${ate}. Pague a fatura do próximo mês para não parar de receber ofertas.`;
   } else if (emDia) {
     badge = { label: "Ativo", cor: "verde" };
     texto = `Acesso pago até ${ate}.`;
@@ -412,7 +420,7 @@ function SituacaoPlano({ assinatura }: { assinatura: AssinaturaResumo }) {
         <p className="mt-1 text-sm text-areia-600">{texto}</p>
       </div>
       <Link href="/profissional/assinatura" className="text-sm font-medium text-marinho-700 hover:underline">
-        {emDia ? "Ver plano" : "Regularizar plano"}
+        {badge.label === "Mensalidade em aberto" ? "Pagar mensalidade" : emDia ? "Ver plano" : "Regularizar plano"}
       </Link>
     </div>
   );

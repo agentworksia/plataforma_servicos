@@ -82,6 +82,9 @@ export type AssinaturaCriada = {
   proximaCobranca?: Date;
 };
 
+/** Fatura em aberto de uma assinatura mensal. */
+export type FaturaAberta = { providerId: string; valorCentavos: number; vencimento: Date; checkoutUrl?: string; pixCopiaCola?: string };
+
 /**
  * Evento normalizado de webhook. `eventoId` é obrigatório fora de IGNORADO: é a chave
  * de idempotência — o provedor reenvia o mesmo evento enquanto não receber 200.
@@ -114,6 +117,11 @@ export interface PaymentProvider {
   consultarRepasse(providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU">;
   criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada>;
   cancelarAssinatura(providerId: string): Promise<void>;
+  /**
+   * Fatura do ciclo que vence mais perto de `perto`, ou `null` se ela já foi paga ou ainda não
+   * existe. Pela data, e não "a primeira em aberto": pode sobrar fatura velha de um mês sem uso.
+   */
+  faturaDoCiclo(assinaturaProviderId: string, perto: Date): Promise<FaturaAberta | null>;
   criarParcelamento(input: ParcelamentoInput): Promise<AssinaturaCriada>;
   /** Só vale para parcelamento ainda não pago. */
   cancelarParcelamento(providerId: string): Promise<void>;

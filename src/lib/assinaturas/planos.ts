@@ -39,6 +39,14 @@ export const PLANOS: Record<PlanoAssinatura, Plano> = {
   },
 };
 
+/** Dias antes do fim do acesso em que a fatura do mês seguinte aparece e é avisada. */
+export const RENOVACAO_DIAS = 7;
+
+/** Acesso no fim (ou já encerrado): é hora de mostrar a fatura do próximo mês. */
+export function acessoAcabando(ativaAte: Date, agora = new Date()): boolean {
+  return ativaAte.getTime() - agora.getTime() < RENOVACAO_DIAS * 86_400_000;
+}
+
 export const LISTA_PLANOS: Plano[] = [PLANOS.MENSAL, PLANOS.ANUAL];
 
 export function metodoAceito(plano: PlanoAssinatura, metodo: PaymentMethod): boolean {

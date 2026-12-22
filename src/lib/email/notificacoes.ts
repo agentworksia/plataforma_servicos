@@ -226,6 +226,52 @@ ${tabelaDoServico(b, linha("Valor", `<strong>${formatBRL(b.valorTotal)}</strong>
   }
 }
 
+/** Mensalidade da profissional: fatura do próximo mês, véspera do fim do acesso e fim dele. */
+export async function avisarRenovacao(assinaturaId: string, momento: "NOVA" | "VESPERA" | "ENCERRADO"): Promise<void> {
+  if (!podeEnviar()) return;
+  try {
+    const a = await db.assinatura.findUnique({
+      where: { id: assinaturaId },
+      select: {
+        valorCentavos: true,
+        ativaAte: true,
+        professional: { select: { user: { select: { name: true, email: true } } } },
+      },
+    });
+    if (!a?.ativaAte) return;
+
+    const ate = formatInstante(a.ativaAte);
+    const texto = {
+      NOVA: {
+        assunto: `Sua mensalidade está disponível: pague até ${ate}`,
+        corpo: `a fatura do próximo mês do seu plano já está no painel. Seu acesso atual vai até <strong>${ate}</strong>.`,
+      },
+      VESPERA: {
+        assunto: `Seu plano termina ${ate}`,
+        corpo: `seu acesso termina em <strong>${ate}</strong> e a mensalidade ainda não foi paga.`,
+      },
+      ENCERRADO: {
+        assunto: "Seu plano terminou: pague para voltar a receber ofertas",
+        corpo: `seu acesso terminou em ${ate}. Assim que a mensalidade for paga, você volta a receber ofertas.`,
+      },
+    }[momento];
+
+    await enviar(
+      a.professional.user.email,
+      texto.assunto,
+      layout(
+        `<p>${primeiroNome(a.professional.user.name)}, ${texto.corpo}</p>
+<p style="font-size:18px">Valor: <strong>${formatBRL(a.valorCentavos)}</strong></p>
+${momento === "ENCERRADO" ? "" : "<p>Pagar antes não encurta o seu mês: o novo período começa quando o atual termina.</p>"}
+<p style="font-size:14px;color:#8a8178">Já pagou? Pode ignorar este aviso.</p>`,
+        { texto: "Ver a fatura e pagar", url: `${env.NEXT_PUBLIC_APP_URL}/profissional/assinatura` },
+      ),
+    );
+  } catch (err) {
+    console.error("[aviso] e-mail de renovação falhou", assinaturaId, momento, err);
+  }
+}
+
 // --- admins -----------------------------------------------------------------
 
 export type EventoBooking =

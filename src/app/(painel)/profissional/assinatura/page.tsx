@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import {
+  acessoAcabando,
   assinaturaDaProfissional,
   cobrancaJaValendo,
   descontoAnualPct,
@@ -32,6 +33,12 @@ export default async function AssinaturaPage() {
   const emDia = estaEmDia(assinatura);
   const exigindo = await cobrancaJaValendo();
   const inicio = await inicioDaCobranca();
+  // Fora dessas situações, link guardado é de fatura já paga ou de plano encerrado.
+  const temFatura =
+    !!assinatura &&
+    assinatura.status !== "CANCELADA" &&
+    !!(assinatura.pixCopiaCola || assinatura.checkoutUrl) &&
+    (assinatura.status === "PENDENTE" || !assinatura.ativaAte || acessoAcabando(assinatura.ativaAte));
   const taxaPct = await getSettingNumber("TAXA_PLATAFORMA_PCT", 15);
 
   return (
@@ -77,8 +84,8 @@ export default async function AssinaturaPage() {
 
         {!emDia && exigindo && (
           <p className="mt-4 rounded-botao bg-laranja-50 p-3 text-sm leading-relaxed text-laranja-700">
-            Sem plano em dia seu perfil não entra na fila de ofertas. Assine abaixo para voltar a
-            receber serviços.
+            Sem plano em dia seu perfil não entra na fila de ofertas.{" "}
+            {temFatura ? "Pague a cobrança abaixo" : "Assine abaixo"} para voltar a receber serviços.
           </p>
         )}
 
@@ -92,9 +99,16 @@ export default async function AssinaturaPage() {
         )}
 
         {/* Cobrança em aberto ---------------------------------------------- */}
-        {assinatura && (!emDia || assinatura.status === "PENDENTE") && (assinatura.pixCopiaCola || assinatura.checkoutUrl) && (
+        {temFatura && (
           <div className="mt-5 rounded-botao border border-marinho-200 bg-marinho-50 p-4">
-            <p className="text-sm font-medium text-marinho-900">Cobrança em aberto</p>
+            <p className="text-sm font-medium text-marinho-900">
+              Cobrança em aberto: {formatBRL(assinatura.valorCentavos)}
+            </p>
+            {emDia && assinatura.status !== "PENDENTE" && (
+              <p className="mt-1 text-sm leading-relaxed text-marinho-800">
+                É a do próximo mês. Pagar antes não encurta o período atual.
+              </p>
+            )}
             {assinatura.checkoutUrl && (
               <a
                 href={assinatura.checkoutUrl}

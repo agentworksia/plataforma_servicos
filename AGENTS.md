@@ -299,6 +299,10 @@ Regras de negócio que não são óbvias pelo código:
   `sincronizarStatusDasAssinaturas` (no cron) que faz a virada — nos dois sentidos, porque
   `ATRASADA` com mês pago é status mentindo. `CANCELADA` e `PENDENTE` a varredura não toca:
   cancelar de propósito não zera `ativaAte`, quem pagou o mês usa até o fim.
+- **A fatura de cada mês é buscada no Asaas** (`renovarFaturas`, no cron, desde 22/12/2026), nos 7
+  dias finais do acesso. As notificações do Asaas estão desligadas e `checkoutUrl`/`pixCopiaCola`
+  guardavam para sempre a fatura do primeiro mês. Hoje esses campos só têm fatura em aberto: pagar
+  ou cancelar os zera. Ela recebe e-mail quando a fatura aparece, na véspera e no fim do acesso.
 - **A plataforma não abre subconta Asaas** (desde 03/12/2026). O Asaas cobra **R$ 12,90 por
   conta criada** — confirmado no extrato, duas cobranças em 28 e 29/11/2026 — e, desde que o
   repasse sai por Pix na chave pessoal dela, a subconta não tinha uso nenhum no fluxo de

@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { payments } from "@/lib/payments";
 import { getSetting } from "@/lib/settings";
-import { PLANOS } from "./planos";
+import { avisarRenovacao } from "@/lib/email/notificacoes";
+import { PLANOS, RENOVACAO_DIAS } from "./planos";
 import type { PaymentMethod, PlanoAssinatura } from "@/generated/prisma/enums";
 
 export * from "./planos";
@@ -138,7 +139,7 @@ export async function cancelarPlano(professionalId: string): Promise<void> {
   // `ativaAte` não é zerado: quem já pagou o mês usa até o fim do período.
   await db.assinatura.update({
     where: { id: a.id },
-    data: { status: "CANCELADA", canceladaEm: new Date(), proximaCobranca: null },
+    data: { status: "CANCELADA", canceladaEm: new Date(), proximaCobranca: null, checkoutUrl: null, pixCopiaCola: null },
   });
 }
 
@@ -201,7 +202,7 @@ export async function registrarMensalidadePaga(
       if (count === 0) return;
       await tx.assinatura.update({
         where: { id: a.id },
-        data: { status: "ATIVA", ativaAte, proximaCobranca: null },
+        data: { status: "ATIVA", ativaAte, proximaCobranca: null, checkoutUrl: null, pixCopiaCola: null },
       });
     });
     await registrarCobranca();
@@ -211,7 +212,8 @@ export async function registrarMensalidadePaga(
   await db.$transaction([
     db.assinatura.update({
       where: { id: a.id },
-      data: { status: "ATIVA", ativaAte, proximaCobranca: ativaAte },
+      // A fatura guardada acabou de ser paga; a do mês seguinte entra em `renovarFaturas`.
+      data: { status: "ATIVA", ativaAte, proximaCobranca: ativaAte, checkoutUrl: null, pixCopiaCola: null },
     }),
     registrarCobranca(),
   ]);
@@ -262,6 +264,59 @@ export async function sincronizarStatusDasAssinaturas(
     data: { status: "ATIVA" },
   });
   return { vencidas: vencidas.count, reativadas: reativadas.count };
+}
+
+/**
+ * Traz do provedor a fatura do próximo mês e avisa a profissional: quando ela aparece, na
+ * véspera do fim do acesso e quando ele termina. O Asaas emite a fatura sozinho, mas as
+ * notificações dele estão desligadas e a tela guardava só a do primeiro mês, já paga — ela
+ * perderia o acesso sem ter onde pagar. Confere cada assinatura no máximo de hora em hora.
+ */
+export async function renovarFaturas(agora = new Date()): Promise<number> {
+  const lista = await db.assinatura.findMany({
+    where: {
+      plano: "MENSAL",
+      status: { in: ["ATIVA", "ATRASADA"] },
+      provider: payments.nome,
+      providerId: { not: null },
+      ativaAte: { lt: new Date(agora.getTime() + RENOVACAO_DIAS * 86_400_000) },
+      atualizadoEm: { lt: new Date(agora.getTime() - 3600_000) },
+    },
+    select: { id: true, providerId: true, ativaAte: true },
+    orderBy: { atualizadoEm: "asc" },
+    take: 20,
+  });
+
+  let abertas = 0;
+  for (const a of lista) {
+    if (!a.providerId || !a.ativaAte) continue;
+    try {
+      const fatura = await payments.faturaDoCiclo(a.providerId, a.ativaAte > agora ? a.ativaAte : agora);
+      // `ativaAte` no filtro: se o pagamento entrou durante a consulta, esta fatura já era.
+      const { count } = await db.assinatura.updateMany({
+        where: { id: a.id, providerId: a.providerId, ativaAte: a.ativaAte, status: { in: ["ATIVA", "ATRASADA"] } },
+        data: {
+          checkoutUrl: fatura?.checkoutUrl ?? null,
+          pixCopiaCola: fatura?.pixCopiaCola ?? null,
+          ...(fatura && { proximaCobranca: fatura.vencimento }),
+        },
+      });
+      if (!fatura || count === 0) continue;
+      abertas++;
+
+      const falta = a.ativaAte.getTime() - agora.getTime();
+      const momento = falta <= 0 ? "ENCERRADO" : falta <= 86_400_000 ? "VESPERA" : "NOVA";
+      // Marcado pelo período, não pela fatura: quem fica meses sem pagar não recebe tudo de novo.
+      const { count: inedito } = await db.webhookEvento.createMany({
+        data: { provider: payments.nome, eventoId: `renovacao:${a.id}:${a.ativaAte.toISOString()}:${momento}`, tipo: "AVISO_RENOVACAO" },
+        skipDuplicates: true,
+      });
+      if (inedito) await avisarRenovacao(a.id, momento);
+    } catch (err) {
+      console.error("[assinatura] não consegui trazer a fatura de", a.id, err);
+    }
+  }
+  return abertas;
 }
 
 /**
