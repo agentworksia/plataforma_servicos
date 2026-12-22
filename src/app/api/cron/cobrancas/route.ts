@@ -1,40 +1,85 @@
 import { NextResponse } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { payments } from "@/lib/payments";
-import { criarCobrancaDoAceite, liberarAceitesNaoPagos } from "@/lib/bookings/cobranca";
+import { criarCobrancaDoAceite, lembrarPagamentosVencendo, liberarAceitesNaoPagos } from "@/lib/bookings/cobranca";
+import { retomarEstornos } from "@/lib/bookings/estorno";
+import { passarOfertasVencidas } from "@/lib/matching/serie";
 import { sincronizarStatusDasAssinaturas } from "@/lib/assinaturas";
+import { getSetting } from "@/lib/settings";
+import { comTrava } from "@/lib/trava";
+
+export const maxDuration = 60;
 
 /** Quantas horas antes da data a ocorrência de uma série é cobrada. */
 const ANTECEDENCIA_HORAS = 48;
 
-function autorizado(request: Request): boolean {
-  const esperado = env.CRON_SECRET;
-  if (!esperado || esperado.length < 16) return false;
-  const recebido = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const a = Buffer.from(recebido);
-  const b = Buffer.from(esperado);
+function iguais(x: string, y: string): boolean {
+  const a = Buffer.from(x);
+  const b = Buffer.from(y);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**
- * Rotina periódica de cobrança. Faz quatro coisas que não podem depender de alguém
- * estar com o site aberto:
- *   1. devolve à fila os aceites que a cliente não pagou no prazo;
- *   2. cobra a próxima ocorrência das séries, perto da data;
- *   3. confirma os repasses que o banco ainda estava processando;
- *   4. põe o status das assinaturas de acordo com o período pago.
+ * Duas origens: a Vercel, com CRON_SECRET, e o agendador do banco (prisma/cron-supabase.sql),
+ * cujo token nasce e fica no cofre do Supabase. Aqui só existe o SHA-256 dele.
+ */
+async function autorizado(request: Request): Promise<boolean> {
+  const recebido = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (recebido.length < 16) return false;
+  const daVercel = env.CRON_SECRET;
+  if (daVercel && daVercel.length >= 16 && iguais(recebido, daVercel)) return true;
+  const hash = await getSetting("CRON_TOKEN_SHA256", "");
+  return hash.length === 64 && iguais(createHash("sha256").update(recebido).digest("hex"), hash);
+}
+
+/**
+ * Rotina periódica. Faz o que não pode depender de alguém estar com o site aberto:
+ *   1. passa para a próxima as ofertas sem resposta no prazo;
+ *   2. lembra a cliente de que o prazo para pagar está acabando;
+ *   3. devolve à fila os aceites que a cliente não pagou no prazo;
+ *   4. cobra a próxima ocorrência das séries, perto da data;
+ *   5. confirma os repasses que o banco ainda estava processando;
+ *   6. refaz as devoluções recusadas e confere as que estão em andamento;
+ *   7. põe o status das assinaturas de acordo com o período pago.
  *
- * Agendada em vercel.json. Protegida por CRON_SECRET: sem ele a rota recusa tudo,
- * senão qualquer pessoa dispara cobrança e refila serviço alheio.
+ * Roda a cada 5 minutos pelo agendador do Supabase; a chamada diária da Vercel (vercel.json)
+ * é reserva. Sem credencial válida recusa tudo, senão qualquer pessoa dispara cobrança e
+ * refila serviço alheio.
  */
 export async function GET(request: Request) {
-  if (!autorizado(request)) {
+  if (!(await autorizado(request))) {
     return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   }
 
-  const liberados = await liberarAceitesNaoPagos();
+  const resultado = await comTrava("CRON_TRAVA", 2 * 60_000, rodar);
+  return NextResponse.json(resultado ?? { emAndamento: true });
+}
+
+/** Uma etapa que falha não pode impedir as outras de rodar. */
+async function etapa<T>(nome: string, fn: () => Promise<T>): Promise<T | "falhou"> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error(`[cron] etapa ${nome} falhou`, err);
+    return "falhou";
+  }
+}
+
+async function rodar() {
+  return {
+    ofertas: await etapa("ofertas", passarOfertasVencidas),
+    lembretes: await etapa("lembretes", lembrarPagamentosVencendo),
+    liberados: await etapa("liberados", liberarAceitesNaoPagos),
+    cobradas: await etapa("cobradas", cobrarSeries),
+    repasses: await etapa("repasses", confirmarRepassesEmTransito),
+    estornos: await etapa("estornos", retomarEstornos),
+    assinaturas: await etapa("assinaturas", sincronizarStatusDasAssinaturas),
+  };
+}
+
+async function cobrarSeries(): Promise<number> {
 
   const limite = new Date(Date.now() + ANTECEDENCIA_HORAS * 3600_000);
   // Ocorrência de série já tem profissional reservada, mas fica em AGUARDANDO_PAGAMENTO
@@ -61,10 +106,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const repasses = await confirmarRepassesEmTransito();
-  const assinaturas = await sincronizarStatusDasAssinaturas();
-
-  return NextResponse.json({ liberados, cobradas, repasses, assinaturas });
+  return cobradas;
 }
 
 /**

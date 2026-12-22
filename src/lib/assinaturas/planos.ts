@@ -8,7 +8,7 @@ export type Plano = {
   nome: string;
   /** Centavos por cobrança mensal. */
   valorCentavos: number;
-  /** Quantas cobranças mensais. `null` = enquanto não cancelar. */
+  /** Em quantas vezes o cartão divide a compra. `null` = cobrança mensal enquanto não cancelar. */
   parcelas: number | null;
   /** Formas de pagamento aceitas neste plano. */
   metodos: readonly PaymentMethod[];
@@ -35,7 +35,7 @@ export const PLANOS: Record<PlanoAssinatura, Plano> = {
     parcelas: 12,
     metodos: ["CARTAO"],
     resumo: "R$ 14,99 por mês, em 12 vezes no cartão",
-    detalhe: "Doze parcelas de R$ 14,99 no cartão de crédito. Compromisso de um ano.",
+    detalhe: "Um ano de acesso em 12 parcelas de R$ 14,99 no cartão de crédito (total de R$ 179,88).",
   },
 };
 

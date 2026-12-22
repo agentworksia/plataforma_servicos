@@ -3,9 +3,13 @@ import { db } from "@/lib/db";
 import { payments } from "@/lib/payments";
 import { exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
+import { avisarCobrancaACliente } from "@/lib/email/notificacoes";
 
 /** Horas que a cliente tem para pagar depois que a profissional aceita. */
 export const HORAS_PARA_PAGAR = 12;
+
+/** Quanto antes do fim desse prazo ela é lembrada. */
+const HORAS_DO_LEMBRETE = 3;
 
 /**
  * Cria a cobrança de um agendamento que acabou de ser aceito.
@@ -23,6 +27,7 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
     select: {
       id: true,
       tipoServico: true,
+      metodoPagamento: true,
       valorTotal: true,
       repasseProfissional: true,
       payment: { select: { id: true, status: true } },
@@ -52,10 +57,12 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
     throw new Error(`Profissional sem chave Pix no agendamento ${bookingId}.`);
   }
 
+  const expiraEm = new Date(Date.now() + HORAS_PARA_PAGAR * 3600_000);
   const cobranca = await payments.criarCobranca({
     bookingId: booking.id,
     valorCentavos: booking.valorTotal,
-    metodo: "PIX",
+    metodo: booking.metodoPagamento,
+    vencimento: expiraEm,
     descricao: `${LABEL_SERVICO[booking.tipoServico] ?? "Serviço"} em ${booking.address.cidade}`,
     pagador: {
       nome: booking.client.user.name ?? "Cliente",
@@ -68,15 +75,13 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
     // — com split, o Asaas credita a parte dela no ato do pagamento e não há como segurar.
   });
 
-  const expiraEm = new Date(Date.now() + HORAS_PARA_PAGAR * 3600_000);
-
   await db.$transaction([
     db.payment.create({
       data: {
         bookingId: booking.id,
         provider: cobranca.provider,
         providerId: cobranca.providerId,
-        metodo: "PIX",
+        metodo: booking.metodoPagamento,
         status: cobranca.status,
         valor: booking.valorTotal,
         pixCopiaCola: cobranca.pixCopiaCola ?? null,
@@ -91,9 +96,82 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
         // AGENDADO; com provider real quem muda esse status é o webhook.
         status: cobranca.status === "PAGO_RETIDO" ? "AGENDADO" : "AGUARDANDO_PAGAMENTO",
         pagamentoExpiraEm: cobranca.status === "PAGO_RETIDO" ? null : expiraEm,
+        lembretePagamentoEm: null,
       },
     }),
   ]);
+
+  if (cobranca.status === "PENDENTE") await avisarCobrancaACliente(booking.id, "NOVA");
+}
+
+/** Avisa quem ainda não pagou e está perto de perder o horário. Chamado pela rota de cron. */
+export async function lembrarPagamentosVencendo(): Promise<number> {
+  const agora = new Date();
+  const perto = await db.booking.findMany({
+    where: {
+      status: "AGUARDANDO_PAGAMENTO",
+      lembretePagamentoEm: null,
+      pagamentoExpiraEm: { gt: agora, lte: new Date(agora.getTime() + HORAS_DO_LEMBRETE * 3600_000) },
+    },
+    select: { id: true },
+    take: 100,
+  });
+  for (const b of perto) {
+    // Marca antes de enviar: repetir o lembrete a cada rodada seria pior do que perder um.
+    await db.booking.update({ where: { id: b.id }, data: { lembretePagamentoEm: agora } });
+    await avisarCobrancaACliente(b.id, "LEMBRETE");
+  }
+  return perto.length;
+}
+
+/**
+ * Confirma o pagamento do serviço.
+ *
+ * Dois caminhos, e a diferença é se a profissional já é conhecida:
+ *  - fluxo normal (cobrança nasce no aceite): a profissional já aceitou e o serviço
+ *    está em AGUARDANDO_PAGAMENTO. Pagar fecha o combinado — vira AGENDADO;
+ *  - agendamento sem profissional: aí sim o pagamento é o gatilho da fila.
+ *
+ * Chamar a fila no primeiro caso ofereceria a outra pessoa um serviço já aceito e pago.
+ *
+ * Só sai de PENDENTE ou FALHOU. No cartão o Asaas confirma duas vezes: na aprovação e cerca de
+ * 32 dias depois, quando o dinheiro entra. Sem o filtro, a segunda voltaria para "retido" um
+ * pagamento que já foi repassado ou devolvido.
+ */
+export async function confirmarPagamentoDeServico(providerId: string): Promise<void> {
+  const pagamento = await db.payment.findUnique({
+    where: { providerId },
+    select: { id: true, bookingId: true, booking: { select: { status: true, professionalId: true } } },
+  });
+  if (!pagamento) {
+    console.warn(`[cobranca] cobrança desconhecida ${providerId}`);
+    return;
+  }
+
+  const mudou = await db.payment.updateMany({
+    where: { id: pagamento.id, status: { in: ["PENDENTE", "FALHOU"] } },
+    data: { status: "PAGO_RETIDO", pagoEm: new Date() },
+  });
+  if (mudou.count === 0) return;
+
+  if (pagamento.booking.professionalId) {
+    if (pagamento.booking.status === "AGUARDANDO_PAGAMENTO") {
+      await db.booking.update({
+        where: { id: pagamento.bookingId },
+        data: { status: "AGENDADO", pagamentoExpiraEm: null },
+      });
+    }
+    return;
+  }
+
+  try {
+    const { atribuirProximaDaFila } = await import("@/lib/matching");
+    await atribuirProximaDaFila(pagamento.bookingId);
+  } catch (err) {
+    // Matching é recuperável pelo admin (/admin/agendamentos reprocessa a fila); o
+    // pagamento, não. Por isso ele não derruba a confirmação.
+    console.error("[cobranca] matching falhou após confirmação", err);
+  }
 }
 
 /**
@@ -106,19 +184,29 @@ export async function liberarAceitesNaoPagos(): Promise<number> {
     select: { id: true, payment: { select: { id: true, providerId: true } } },
   });
 
+  let liberados = 0;
   for (const b of vencidos) {
     // A cobrança some junto: deixá-la aberta permitiria pagar um horário que já voltou
     // para a fila e foi aceito por outra pessoa. É remoção, não estorno — ninguém pagou,
     // e `reembolsar` seria recusado pelo provedor, que só estorna cobrança recebida.
     if (b.payment?.providerId) {
       try {
-        await payments.cancelarCobranca(b.payment.providerId);
+        const situacao = await payments.consultarStatus(b.payment.providerId);
+        if (situacao === "PAGO_RETIDO") {
+          // Pagou no fim do prazo e o aviso do provedor ainda não chegou.
+          await confirmarPagamentoDeServico(b.payment.providerId);
+          continue;
+        }
+        if (situacao !== "REMOVIDA") await payments.cancelarCobranca(b.payment.providerId);
       } catch (err) {
-        console.error("[cobranca] não consegui cancelar a cobrança vencida", err);
+        // Apagar o nosso registro com o link ainda vivo deixaria a cliente pagar uma cobrança
+        // que ninguém reconhece. Fica como está e a próxima rodada tenta de novo.
+        console.error("[cobranca] não consegui cancelar a cobrança vencida", b.id, err);
+        continue;
       }
     }
     await db.$transaction([
-      db.payment.deleteMany({ where: { bookingId: b.id, status: "PENDENTE" } }),
+      db.payment.deleteMany({ where: { bookingId: b.id, status: { in: ["PENDENTE", "FALHOU"] } } }),
       db.booking.update({
         where: { id: b.id },
         data: {
@@ -128,10 +216,11 @@ export async function liberarAceitesNaoPagos(): Promise<number> {
         },
       }),
     ]);
-    const { atribuirProximaDaFila } = await import("@/lib/matching");
-    await atribuirProximaDaFila(b.id).catch((err) =>
+    liberados++;
+    const { passarParaProxima } = await import("@/lib/matching/serie");
+    await passarParaProxima(b.id).catch((err) =>
       console.error("[cobranca] refila após prazo vencido falhou", err),
     );
   }
-  return vencidos.length;
+  return liberados;
 }

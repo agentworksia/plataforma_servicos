@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { payments } from "@/lib/payments";
-import { atribuirProximaDaFila } from "@/lib/matching";
+import { confirmarPagamentoDeServico } from "@/lib/bookings/cobranca";
+import { registrarEstornoNegado } from "@/lib/bookings/estorno";
 import { registrarMensalidadeAtrasada, registrarMensalidadePaga } from "@/lib/assinaturas";
 
 /**
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
             evento.assinaturaProviderId,
             evento.providerId,
             cobranca?.valor ?? assinatura?.valorCentavos ?? 0,
+            evento.parcelado,
           );
         } else {
           await confirmarPagamentoDeServico(evento.providerId);
@@ -60,12 +62,18 @@ export async function POST(request: Request) {
       case "PAGAMENTO_FALHOU":
         if (evento.assinaturaProviderId) {
           await registrarMensalidadeAtrasada(evento.assinaturaProviderId);
-        } else {
+        } else if (!evento.vencida) {
+          // Vencida ainda pode ser paga: quem encerra a cobrança do serviço é o nosso prazo de
+          // 12 h, que apaga o link. Marcar "Falhou" aqui assustava quem ainda tinha tempo.
           await db.payment.updateMany({
-            where: { providerId: evento.providerId },
+            where: { providerId: evento.providerId, status: { in: ["PENDENTE", "PAGO_RETIDO", "LIBERADO"] } },
             data: { status: "FALHOU" },
           });
         }
+        break;
+
+      case "REEMBOLSO_NEGADO":
+        await registrarEstornoNegado(evento.providerId, evento.motivo);
         break;
 
       case "REEMBOLSO_CONFIRMADO": {
@@ -81,6 +89,7 @@ export async function POST(request: Request) {
               status: total ? "REEMBOLSADO" : "PARCIALMENTE_REEMBOLSADO",
               reembolsadoEm: new Date(),
               valorReembolsado: evento.valorCentavos,
+              reembolsoMotivo: null,
             },
           });
         }
@@ -98,54 +107,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ recebido: true });
-}
-
-/**
- * Confirma o pagamento do serviço.
- *
- * Dois caminhos, e a diferença é se a profissional já é conhecida:
- *  - fluxo normal (cobrança nasce no aceite): a profissional já aceitou e o serviço
- *    está em AGUARDANDO_PAGAMENTO. Pagar fecha o combinado — vira AGENDADO;
- *  - agendamento sem profissional: aí sim o pagamento é o gatilho da fila.
- *
- * Chamar a fila no primeiro caso ofereceria a outra pessoa um serviço já aceito e pago.
- */
-async function confirmarPagamentoDeServico(providerId: string) {
-  const pagamento = await db.payment.findUnique({
-    where: { providerId },
-    select: {
-      id: true,
-      bookingId: true,
-      status: true,
-      booking: { select: { status: true, professionalId: true } },
-    },
-  });
-  if (!pagamento) {
-    console.warn(`[webhook:pagamento] cobrança desconhecida ${providerId}`);
-    return;
-  }
-  if (pagamento.status === "PAGO_RETIDO") return;
-
-  await db.payment.update({
-    where: { id: pagamento.id },
-    data: { status: "PAGO_RETIDO", pagoEm: new Date() },
-  });
-
-  if (pagamento.booking.professionalId) {
-    if (pagamento.booking.status === "AGUARDANDO_PAGAMENTO") {
-      await db.booking.update({
-        where: { id: pagamento.bookingId },
-        data: { status: "AGENDADO", pagamentoExpiraEm: null },
-      });
-    }
-    return;
-  }
-
-  try {
-    await atribuirProximaDaFila(pagamento.bookingId);
-  } catch (err) {
-    // Matching é recuperável pelo admin (/admin/agendamentos reprocessa a fila); o
-    // pagamento, não. Por isso ele não derruba a confirmação.
-    console.error("[webhook:pagamento] matching falhou após confirmação", err);
-  }
 }

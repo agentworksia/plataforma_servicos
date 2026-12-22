@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { atribuirProximaDaFila } from "@/lib/matching";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
+import { estornarPagamento } from "@/lib/bookings/estorno";
 import { avisarDesignacao } from "@/lib/email/notificacoes";
 import { HORAS_PARA_RECUSAR, prazoDeRecusa } from "@/lib/bookings/designacao";
 import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
@@ -24,6 +25,19 @@ export async function reprocessarFila(_prev: AdminBookingState, formData: FormDa
   revalidatePath("/admin/agendamentos");
   revalidatePath("/admin/aguardando");
   return r.status === "OFERTA_ENVIADA" ? { ok: "Oferta enviada ao próximo da fila." } : { erro: "Nenhuma profissional elegível no momento." };
+}
+
+export async function tentarEstorno(_prev: AdminBookingState, formData: FormData): Promise<AdminBookingState> {
+  await requireRole("ADMIN");
+  const paymentId = String(formData.get("paymentId") ?? "");
+  // Só repete o que já foi recusado: por aqui não se estorna um serviço que ainda vai acontecer.
+  const p = await db.payment.findUnique({ where: { id: paymentId }, select: { status: true } });
+  if (p?.status !== "REEMBOLSO_RECUSADO") return { erro: "Esta devolução não está mais recusada. Atualize a página." };
+
+  const r = await estornarPagamento(paymentId);
+  revalidatePath("/admin/aguardando");
+  if (r === "REEMBOLSO_RECUSADO") return { erro: "O Asaas recusou de novo. Veja o motivo acima." };
+  return { ok: r === "REEMBOLSADO" ? "Valor devolvido." : "Devolução em andamento no Asaas." };
 }
 
 export async function atribuirManualmente(_prev: AdminBookingState, formData: FormData): Promise<AdminBookingState> {

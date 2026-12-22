@@ -3,7 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatBRL, formatData, formatDiaLocalCurto } from "@/lib/format";
-import { LABEL_SERVICO, STATUS_PAGAMENTO } from "@/lib/bookings/display";
+import { LABEL_METODO, LABEL_SERVICO, STATUS_PAGAMENTO } from "@/lib/bookings/display";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { PaymentStatus } from "@/generated/prisma/enums";
@@ -16,6 +16,8 @@ const COR: Record<PaymentStatus, "amarelo" | "verde" | "vermelho" | "neutro"> = 
   LIBERADO: "neutro",
   REEMBOLSADO: "neutro",
   PARCIALMENTE_REEMBOLSADO: "neutro",
+  REEMBOLSO_PROCESSANDO: "amarelo",
+  REEMBOLSO_RECUSADO: "vermelho",
   FALHOU: "vermelho",
 };
 
@@ -102,7 +104,7 @@ export default async function ClientePagamentosPage() {
                     <td className="numeros py-3 pr-4 text-areia-600">
                       {p.pagoEm ? formatDiaLocalCurto(p.pagoEm) : "—"}
                     </td>
-                    <td className="py-3 pr-4 text-areia-600">{p.metodo === "PIX" ? "Pix" : "Cartão"}</td>
+                    <td className="py-3 pr-4 text-areia-600">{LABEL_METODO[p.metodo]}</td>
                     <td className="numeros py-3 pr-4 text-areia-900">
                       {formatBRL(p.valor)}
                       {p.valorReembolsado > 0 && (

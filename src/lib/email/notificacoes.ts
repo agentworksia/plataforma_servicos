@@ -2,12 +2,12 @@ import "server-only";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
-import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
+import { LABEL_METODO, LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
 import { formatBRL, formatData, formatDuracao, formatInstante, minutosParaHora } from "@/lib/format";
 
 /**
- * Avisos por e-mail: para a profissional, sobre serviço que chegou para ela; para os
- * admins, sobre cada etapa de um agendamento.
+ * Avisos por e-mail: para a profissional, sobre serviço que chegou para ela; para a cliente,
+ * sobre a cobrança e o prazo para pagar; para os admins, sobre cada etapa de um agendamento.
  *
  * Nada aqui pode derrubar o fluxo que chamou: uma oferta criada com e-mail falho ainda é
  * uma oferta válida, e uma recusa registrada com e-mail falho ainda é uma recusa. Então
@@ -178,6 +178,54 @@ ${prazo}
   }
 }
 
+/**
+ * Cobrança para a cliente: uma quando nasce, outra perto do fim do prazo. A cobrança só existe
+ * depois do aceite, horas depois de ela agendar — sem aviso, o prazo corria sem ela saber.
+ */
+export async function avisarCobrancaACliente(bookingId: string, momento: "NOVA" | "LEMBRETE"): Promise<void> {
+  if (!podeEnviar()) return;
+  try {
+    const b = await db.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        tipoServico: true,
+        data: true,
+        inicioMin: true,
+        duracaoMinutos: true,
+        valorTotal: true,
+        pagamentoExpiraEm: true,
+        metodoPagamento: true,
+        address: { select: { bairro: true, cidade: true } },
+        client: { select: { user: { select: { name: true, email: true } } } },
+      },
+    });
+    if (!b?.client.user.email || !b.pagamentoExpiraEm) return;
+
+    const nome = primeiroNome(b.client.user.name);
+    const prazo = formatInstante(b.pagamentoExpiraEm);
+    const nova = momento === "NOVA";
+    await enviar(
+      b.client.user.email,
+      nova
+        ? `Uma profissional aceitou: pague até ${prazo} para confirmar`
+        : `Seu prazo para pagar termina ${prazo}`,
+      layout(
+        `<p>${nome}, ${
+          nova
+            ? "uma profissional aceitou o seu serviço. Falta só o pagamento para confirmar."
+            : "o seu serviço ainda não foi pago e o prazo está acabando."
+        }</p>
+${tabelaDoServico(b, linha("Valor", `<strong>${formatBRL(b.valorTotal)}</strong> (${LABEL_METODO[b.metodoPagamento]})`))}
+<p>O horário está reservado para você até <strong>${prazo}</strong>. Depois disso a cobrança é cancelada e ele volta para a fila.</p>
+<p style="font-size:14px;color:#8a8178">Já pagou? Pode ignorar este aviso. O valor fica retido até o serviço ser concluído.</p>`,
+        { texto: "Ver e pagar", url: `${env.NEXT_PUBLIC_APP_URL}/cliente/agendamentos/${bookingId}` },
+      ),
+    );
+  } catch (err) {
+    console.error("[aviso] e-mail de cobrança falhou", bookingId, momento, err);
+  }
+}
+
 // --- admins -----------------------------------------------------------------
 
 export type EventoBooking =
@@ -185,7 +233,9 @@ export type EventoBooking =
   | "RECEBIMENTO_CONFIRMADO"
   | "RECUSADO"
   | "CONCLUIDO"
-  | "CANCELADO";
+  | "CANCELADO"
+  | "SEM_PROFISSIONAL"
+  | "ESTORNO_RECUSADO";
 
 const TITULO_EVENTO: Record<EventoBooking, string> = {
   AGENDADO: "Novo agendamento",
@@ -193,6 +243,8 @@ const TITULO_EVENTO: Record<EventoBooking, string> = {
   RECUSADO: "Profissional recusou a diária designada",
   CONCLUIDO: "Serviço concluído",
   CANCELADO: "Serviço cancelado",
+  SEM_PROFISSIONAL: "Ninguém na fila aceitou",
+  ESTORNO_RECUSADO: "Devolução recusada pelo Asaas",
 };
 
 /**
@@ -236,20 +288,26 @@ export async function avisarAdminsDoBooking(
       linha("Cliente", `${esc(b.client.user.name ?? "—")} (${esc(b.client.user.email)})`),
       linha("Profissional", esc(b.professional?.user.name ?? "— sem profissional —")),
       linha("Valor", `${formatBRL(b.valorTotal)} (repasse ${formatBRL(b.repasseProfissional)})`),
-      linha("Pagamento", b.payment ? b.payment.status : "sem cobrança"),
+      linha("Pagamento", b.payment ? STATUS_PAGAMENTO[b.payment.status] : "sem cobrança"),
     ].join("\n  ");
 
-    const alerta =
-      evento === "RECUSADO"
-        ? `<p style="border-left:3px solid ${COR_URGENTE};padding:4px 0 4px 12px;color:${COR_URGENTE}"><strong>Ação necessária:</strong> o serviço voltou para a fila marcado como urgente e a cliente já pagou. Se ninguém aceitar, remaneje à mão ou cancele com estorno.</p>`
-        : "";
+    const acao: Partial<Record<EventoBooking, string>> = {
+      RECUSADO:
+        "o serviço voltou para a fila marcado como urgente e a cliente já pagou. Se ninguém aceitar, remaneje à mão ou cancele com estorno.",
+      SEM_PROFISSIONAL:
+        "a fila acabou e nenhuma profissional está com este serviço. Designe alguém na tela Aguardando ou fale com a cliente.",
+      ESTORNO_RECUSADO: `confira o saldo da conta Asaas — ela precisa ter pelo menos ${formatBRL(b.valorTotal)}. O site tenta de novo de hora em hora, e você pode repetir na hora na tela Aguardando.`,
+    };
+    const alerta = acao[evento]
+      ? `<p style="border-left:3px solid ${COR_URGENTE};padding:4px 0 4px 12px;color:${COR_URGENTE}"><strong>Ação necessária:</strong> ${acao[evento]}</p>`
+      : "";
 
     await enviar(
       para,
       `[${MARCA.nome}] ${TITULO_EVENTO[evento]} — ${b.address.cidade}, ${formatData(b.data)}`,
       layout(
         `<p><strong>${TITULO_EVENTO[evento]}</strong></p>
-${detalhe ? `<p>${detalhe}</p>` : ""}
+${detalhe ? `<p>${evento === "ESTORNO_RECUSADO" ? `Motivo: ${esc(detalhe)}` : detalhe}</p>` : ""}
 ${alerta}
 ${tabelaDoServico(b, extras)}`,
         { texto: "Abrir no painel", url: painelAdmin() },

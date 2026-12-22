@@ -42,7 +42,8 @@ export default async function AssinaturaPage() {
           A mensalidade é o que mantém seu perfil recebendo ofertas. O valor do serviço continua
           sendo seu: a comissão padrão da plataforma é {taxaPct}% de cada diária — alguns tipos de
           serviço e regiões têm percentual próprio, e cada oferta mostra quanto você recebe antes
-          de aceitar. O resto cai direto na sua conta assim que a cliente paga.
+          de aceitar. O resto vai por Pix para a sua chave
+          depois que o serviço é concluído.
         </p>
       </header>
 
@@ -91,7 +92,7 @@ export default async function AssinaturaPage() {
         )}
 
         {/* Cobrança em aberto ---------------------------------------------- */}
-        {assinatura && !emDia && (assinatura.pixCopiaCola || assinatura.checkoutUrl) && (
+        {assinatura && (!emDia || assinatura.status === "PENDENTE") && (assinatura.pixCopiaCola || assinatura.checkoutUrl) && (
           <div className="mt-5 rounded-botao border border-marinho-200 bg-marinho-50 p-4">
             <p className="text-sm font-medium text-marinho-900">Cobrança em aberto</p>
             {assinatura.checkoutUrl && (

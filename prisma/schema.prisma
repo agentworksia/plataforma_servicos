@@ -88,6 +88,8 @@ enum PaymentStatus {
   LIBERADO
   REEMBOLSADO
   PARCIALMENTE_REEMBOLSADO
+  REEMBOLSO_PROCESSANDO
+  REEMBOLSO_RECUSADO
   FALHOU
 }
 
@@ -488,6 +490,9 @@ model Booking {
   // volta para a fila — a profissional não fica com a agenda presa por quem sumiu.
   pagamentoExpiraEm DateTime?
 
+  // Quando a cliente foi lembrada de que esse prazo está acabando.
+  lembretePagamentoEm DateTime?
+
   // Profissional que o cliente pediu. A fila de ofertas tenta ela primeiro; se recusar ou
   // não estiver disponível, o serviço segue para a fila normal.
   preferidaId String?
@@ -594,6 +599,11 @@ model Payment {
   pagoEm           DateTime?
   reembolsadoEm    DateTime?
   valorReembolsado Int       @default(0)
+
+  // Devolução pedida ao provedor: o motivo da recusa é só para o admin.
+  reembolsoMotivo     String?
+  reembolsoTentativas Int       @default(0)
+  reembolsoTentadoEm  DateTime?
 
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt

@@ -65,7 +65,8 @@ export default function TermosPage() {
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">4. Pagamento, retenção e cancelamento</h2>
       <p>
         O valor do serviço é cobrado da cliente <strong>depois</strong> que uma profissional aceita o
-        atendimento, e não no momento do agendamento. A cobrança tem prazo para ser paga; vencido o prazo
+        atendimento, e não no momento do agendamento, por Pix ou cartão de crédito, conforme a escolha
+        dela. A cobrança tem prazo para ser paga; vencido o prazo
         sem pagamento, a cobrança é cancelada e o horário volta a ficar disponível.
       </p>
       <p>
@@ -79,7 +80,9 @@ export default function TermosPage() {
         Cancelamentos feitos pela cliente com pelo menos 24 horas de antecedência são reembolsados
         integralmente. Após esse prazo não há reembolso, porque a profissional já reservou o horário e
         recusou outras ofertas para ele. Se nenhuma profissional aceitar o serviço, ou se a profissional
-        designada não puder atender e não houver substituta, o valor é devolvido integralmente.
+        designada não puder atender e não houver substituta, o valor é devolvido integralmente. A
+        devolução volta pelo mesmo meio do pagamento; no cartão, pode levar até 10 dias úteis para
+        aparecer na fatura.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">5. Comissão e mensalidade</h2>

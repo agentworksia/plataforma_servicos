@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { payments } from "@/lib/payments";
+import { estornarPagamento, type ResultadoEstorno } from "@/lib/bookings/estorno";
 import { instanteDoServico } from "@/lib/format";
 
 export type PagamentoParaCancelar = {
@@ -28,30 +28,20 @@ export type BookingParaCancelar = {
  * O início do serviço vem de `instanteDoServico`: somar `data` (date-only ao meio-dia UTC) com
  * `inicioMin` (hora de Brasília) erra 12 h e afrouxa a janela.
  *
+ * O cancelamento vale mesmo que o provedor recuse a devolução: `estorno` diz o que aconteceu,
+ * e a recusa é tentada de novo pelo cron.
+ *
  * Não envia e-mail nem revalida rota — quem chama faz isso.
  */
 export async function cancelarComPolitica(
   booking: BookingParaCancelar,
   opts: { prazoHoras: number; motivo?: string; canceladoPor?: string },
-): Promise<{ semCusto: boolean }> {
+): Promise<{ semCusto: boolean; estorno: ResultadoEstorno | null }> {
   const inicioServico = instanteDoServico(booking.data, booking.inicioMin).getTime();
   const semCusto = inicioServico - Date.now() > opts.prazoHoras * 3_600_000;
 
-  if (semCusto && booking.payment && booking.payment.status === "PAGO_RETIDO") {
-    try {
-      if (booking.payment.providerId) await payments.reembolsar(booking.payment.providerId);
-    } catch (err) {
-      console.error("[cancelamento] reembolso falhou", booking.id, err);
-    }
-    await db.payment.update({
-      where: { id: booking.payment.id },
-      data: {
-        status: "REEMBOLSADO",
-        reembolsadoEm: new Date(),
-        valorReembolsado: booking.payment.valor,
-      },
-    });
-  }
+  const estorno =
+    semCusto && booking.payment?.status === "PAGO_RETIDO" ? await estornarPagamento(booking.payment.id) : null;
 
   await db.booking.update({
     where: { id: booking.id },
@@ -69,5 +59,5 @@ export async function cancelarComPolitica(
     data: { status: "EXPIRADA", respondidoEm: new Date() },
   });
 
-  return { semCusto };
+  return { semCusto, estorno };
 }

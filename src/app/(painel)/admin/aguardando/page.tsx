@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatDuracao, formatData, formatBRL, minutosParaHora, formatInstante } from "@/lib/format";
 import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
-import { reprocessarFila } from "@/lib/admin/bookings-actions";
+import { reprocessarFila, tentarEstorno } from "@/lib/admin/bookings-actions";
 import { preparaOpcoesDeDesignacao } from "@/lib/admin/designacao";
 import { DesignarProfissional } from "../designar-profissional";
 import { ActionForm } from "@/components/action-form";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Aguardando" };
 export default async function AdminAguardandoPage() {
   await requireRole("ADMIN");
 
-  const [bookings, opcoesPara] = await Promise.all([
+  const [bookings, opcoesPara, recusadas] = await Promise.all([
     db.booking.findMany({
       where: {
         OR: [
@@ -46,6 +46,17 @@ export default async function AdminAguardandoPage() {
       },
     }),
     preparaOpcoesDeDesignacao(),
+    db.payment.findMany({
+      where: { status: "REEMBOLSO_RECUSADO" },
+      orderBy: { reembolsoTentadoEm: "asc" },
+      select: {
+        id: true,
+        valor: true,
+        reembolsoMotivo: true,
+        reembolsoTentadoEm: true,
+        booking: { select: { data: true, client: { select: { user: { select: { name: true } } } } } },
+      },
+    }),
   ]);
 
   return (
@@ -55,6 +66,31 @@ export default async function AdminAguardandoPage() {
         Tudo que depende de alguém: pagamento da cliente ou aceite da profissional. Troque a
         profissional aqui mesmo quem foi designado e não respondeu.
       </p>
+
+      {recusadas.length > 0 && (
+        <div className="mt-6 space-y-3">
+          <h2 className="titulo-secao text-lg text-marinho-900">Devoluções recusadas</h2>
+          <p className="text-sm text-areia-600">
+            O Asaas não aceitou devolver estes valores. O motivo mais comum é falta de saldo na conta. O site
+            tenta de novo de hora em hora.
+          </p>
+          {recusadas.map((p) => (
+            <div key={p.id} className="rounded-xl border border-laranja-200 bg-laranja-50 p-4 text-sm">
+              <div className="font-medium text-areia-900">
+                {p.booking.client.user.name} · {formatBRL(p.valor)}
+              </div>
+              <div className="text-areia-600">Serviço de {formatData(p.booking.data)}</div>
+              <p className="mt-1 text-laranja-700">Motivo: {p.reembolsoMotivo ?? "não informado"}</p>
+              {p.reembolsoTentadoEm && (
+                <p className="text-areia-600">Última tentativa: {formatInstante(p.reembolsoTentadoEm)}</p>
+              )}
+              <ActionForm action={tentarEstorno} submitLabel="Tentar devolver de novo" size="sm" className="mt-3">
+                <input type="hidden" name="paymentId" value={p.id} />
+              </ActionForm>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="mt-6 space-y-3">
         {bookings.length === 0 && (

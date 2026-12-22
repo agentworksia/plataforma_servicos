@@ -157,11 +157,10 @@ Duas ressalvas que continuam valendo:
 - **A chave do `.env` local devolve 401**, então em `npm run dev` nada sai. É problema só da
   máquina, não de produção.
 
-**Nenhum e-mail vai para a cliente.** Todos os destinatários são profissional ou admin: não
-existe template voltado ao cliente, nem o mais necessário — o aviso de que a cobrança saiu e
-tem prazo de 12 h. Em 06/12/2026 a Mirna ficou com esse prazo correndo sem ser avisada, e o
-recado teve de ir por WhatsApp na mão. Todo envio é `try/catch` que só loga, então falha nova é
-silenciosa. Os avisos para a profissional ficam em `lib/email/notificacoes.ts`.
+**A cliente recebe dois e-mails** (`avisarCobrancaACliente`, desde 22/12/2026): quando a cobrança
+nasce e 3 h antes de vencer o prazo de 12 h. Antes nada ia para ela, e em 06/12/2026 uma cliente
+ficou com o prazo correndo sem saber. Todo envio é `try/catch` que só loga, então falha nova é
+silenciosa. Os avisos ficam em `lib/email/notificacoes.ts`.
 
 Regras de negócio que não são óbvias pelo código:
 
@@ -209,6 +208,18 @@ Regras de negócio que não são óbvias pelo código:
     "Comissão transferida para o parceiro BRUNA — R$ 136,00". Na fatura seguinte,
     983788717 (R$ 220,00, mesma data, primeira cobrança sem split), essa linha **não
     existe** — o valor inteiro ficou na conta da plataforma, que é o modelo atual.
+- **A rotina roda a cada 5 minutos pelo Supabase** (`pg_cron` + `pg_net`, em
+  `prisma/cron-supabase.sql`), chamando `/api/cron/cobrancas`; o cron da Vercel é diário e ficou de
+  reserva. Ela passa ofertas vencidas à próxima (`passarOfertasVencidas`), lembra a cliente do
+  prazo, libera aceites não pagos, cobra séries e refaz estornos. `comTrava` impede duas execuções
+  juntas. O token do agendador está só no cofre do Supabase; em `settings` fica o SHA-256.
+- **Só é `REEMBOLSADO` o que o Asaas devolveu** (`lib/bookings/estorno.ts`). Recusa vira
+  `REEMBOLSO_RECUSADO`, com motivo em `/admin/aguardando`, e o cron tenta de novo de hora em hora; Pix
+  em trânsito é `REEMBOLSO_PROCESSANDO`. A causa que o Asaas documenta é **falta de saldo na conta**.
+- **Cartão: o Asaas confirma duas vezes** — na aprovação (`CONFIRMED`) e cerca de 32 dias depois
+  (`RECEIVED`), quando o dinheiro entra. O repasse sai antes disso, com o saldo da plataforma. Por
+  isso `confirmarPagamentoDeServico` só sai de `PENDENTE`/`FALHOU`. A cobrança segue
+  `Booking.metodoPagamento`; o cartão é digitado na fatura do Asaas, nunca aqui.
 - **Estorno e remoção de cobrança são coisas diferentes, e o provedor não aceita a troca.**
   `reembolsar` (`POST /payments/{id}/refund`) só vale para cobrança **recebida**;
   `cancelarCobranca` (`DELETE /payments/{id}`) só vale para **pendente ou vencida**, e não
@@ -270,7 +281,8 @@ Regras de negócio que não são óbvias pelo código:
   de 1 MB da server action: `next.config.ts` sobe para 4 MB (a Vercel aceita 4,5 MB), e
   `MAX_ARQUIVO_BYTES` acompanha. Ao mudar o que o cadastro pede, termos e privacidade mudam junto.
 - **Mensalidade da profissional** (`lib/assinaturas/planos.ts`, fonte única dos valores):
-  R$ 17,99/mês, ou R$ 14,99 × 12 no anual. O **anual só aceita cartão** — parcelar é coisa de
+  R$ 17,99/mês, ou R$ 14,99 × 12 no anual. O anual é **uma compra parcelada** (`criarParcelamento`),
+  não assinatura: a primeira parcela confirmada libera os 12 meses de uma vez. Ele **só aceita cartão** — parcelar é coisa de
   cartão; no Pix as 12 vezes seriam 12 cobranças avulsas. `Plano.metodos` manda, e a server
   action valida contra ele, não só a tela. Sem plano em dia a profissional não entra na fila, a
   partir da data em `Setting.ASSINATURA_COBRANCA_INICIO` — **em vigor desde 25/11/2026**; o

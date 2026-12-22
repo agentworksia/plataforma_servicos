@@ -7,6 +7,7 @@ import type {
   CobrancaCriada,
   CriarCobrancaInput,
   LiberarRepasseInput,
+  ParcelamentoInput,
   PaymentProvider,
   RepasseResultado,
   StatusCobranca,
@@ -156,13 +157,11 @@ export class AsaasPaymentProvider implements PaymentProvider {
 
   async criarCobranca(input: CriarCobrancaInput): Promise<CobrancaCriada> {
     const customer = await this.acharOuCriarCliente(input.pagador);
-    const hoje = new Date();
-
     const corpo: Record<string, unknown> = {
       customer,
       billingType: input.metodo === "PIX" ? "PIX" : "CREDIT_CARD",
       value: reais(input.valorCentavos),
-      dueDate: diaNoBrasil(hoje),
+      dueDate: diaNoBrasil(input.vencimento),
       description: input.descricao,
       // Amarra a cobrança ao agendamento: é por aqui que o webhook reencontra o Booking
       // mesmo se o nosso registro de Payment tiver falhado.
@@ -200,14 +199,13 @@ export class AsaasPaymentProvider implements PaymentProvider {
 
   async consultarStatus(providerId: string): Promise<StatusCobranca> {
     const c = await this.chamar(`/payments/${providerId}`);
-    return traduzirStatus(String(c.status));
+    return traduzirCobranca(c);
   }
 
-  async reembolsar(providerId: string, valorCentavos?: number): Promise<void> {
-    await this.chamar(`/payments/${providerId}/refund`, {
-      method: "POST",
-      body: JSON.stringify(valorCentavos ? { value: reais(valorCentavos) } : {}),
-    });
+  async reembolsar(providerId: string): Promise<"REEMBOLSADO" | "REEMBOLSO_PROCESSANDO"> {
+    const c = await this.chamar(`/payments/${providerId}/refund`, { method: "POST", body: "{}" });
+    // Aceitar o pedido não é devolver: o Pix pode sair depois, e ainda ser cancelado.
+    return traduzirCobranca(c) === "REEMBOLSADO" ? "REEMBOLSADO" : "REEMBOLSO_PROCESSANDO";
   }
 
   /**
@@ -271,7 +269,6 @@ export class AsaasPaymentProvider implements PaymentProvider {
         cycle: "MONTHLY",
         description: input.descricao,
         externalReference: input.assinaturaId,
-        maxPayments: input.parcelas,
       }),
     });
 
@@ -306,6 +303,37 @@ export class AsaasPaymentProvider implements PaymentProvider {
     await this.chamar(`/subscriptions/${providerId}`, { method: "DELETE" });
   }
 
+  /**
+   * Plano anual: uma compra só, dividida em 12 no cartão, paga na fatura do Asaas. Não é
+   * assinatura de propósito — a documentação só garante cobrança automática mensal quando o
+   * cartão é enviado pela API, e aqui o cartão nunca passa por este servidor.
+   */
+  async criarParcelamento(input: ParcelamentoInput): Promise<AssinaturaCriada> {
+    const customer = await this.acharOuCriarCliente(input.pagador);
+    const primeira = await this.chamar("/payments", {
+      method: "POST",
+      body: JSON.stringify({
+        customer,
+        billingType: "CREDIT_CARD",
+        installmentCount: input.parcelas,
+        installmentValue: reais(input.valorParcelaCentavos),
+        dueDate: diaNoBrasil(input.vencimento),
+        description: input.descricao,
+        externalReference: input.assinaturaId,
+      }),
+    });
+    if (typeof primeira.installment !== "string") throw new Error("Asaas não devolveu o parcelamento.");
+    return {
+      provider: this.nome,
+      providerId: primeira.installment,
+      checkoutUrl: typeof primeira.invoiceUrl === "string" ? primeira.invoiceUrl : undefined,
+    };
+  }
+
+  async cancelarParcelamento(providerId: string): Promise<void> {
+    await this.chamar(`/installments/${providerId}`, { method: "DELETE" });
+  }
+
   async interpretarWebhook(req: Request): Promise<WebhookEvento> {
     const esperado = env.ASAAS_WEBHOOK_TOKEN;
     // Falha fechada: sem token configurado o endpoint recusa tudo. O contrário deixaria
@@ -321,7 +349,14 @@ export class AsaasPaymentProvider implements PaymentProvider {
     const corpo = (await req.json()) as {
       id?: string;
       event?: string;
-      payment?: { id?: string; subscription?: string; value?: number; refunds?: Array<{ value?: number }> };
+      additionalInfo?: { denialReason?: string };
+      payment?: {
+        id?: string;
+        subscription?: string | null;
+        installment?: string | null;
+        value?: number;
+        refunds?: Array<{ value?: number }> | null;
+      };
     };
 
     const eventoId = corpo.id;
@@ -330,13 +365,28 @@ export class AsaasPaymentProvider implements PaymentProvider {
     if (!eventoId || !evento || !cobranca?.id) return { tipo: "IGNORADO" };
 
     const providerId = cobranca.id;
-    const assinaturaProviderId = cobranca.subscription;
+    // Só o plano anual é parcelado; cobrança de serviço nunca tem `installment`.
+    const assinaturaProviderId = cobranca.subscription ?? cobranca.installment ?? undefined;
 
     switch (evento) {
       case "PAYMENT_CONFIRMED":
       case "PAYMENT_RECEIVED":
-        return { tipo: "PAGAMENTO_CONFIRMADO", eventoId, providerId, assinaturaProviderId };
+        return {
+          tipo: "PAGAMENTO_CONFIRMADO",
+          eventoId,
+          providerId,
+          assinaturaProviderId,
+          parcelado: !cobranca.subscription && !!cobranca.installment,
+        };
       case "PAYMENT_OVERDUE":
+        return { tipo: "PAGAMENTO_FALHOU", eventoId, providerId, assinaturaProviderId, vencida: true };
+      case "PAYMENT_REFUND_DENIED":
+        return {
+          tipo: "REEMBOLSO_NEGADO",
+          eventoId,
+          providerId,
+          motivo: corpo.additionalInfo?.denialReason ?? "O Asaas negou a devolução.",
+        };
       case "PAYMENT_DELETED":
       case "PAYMENT_CHARGEBACK_REQUESTED":
         return { tipo: "PAGAMENTO_FALHOU", eventoId, providerId, assinaturaProviderId };
@@ -362,6 +412,21 @@ function tokensIguais(a: string, b: string): boolean {
   return timingSafeEqual(x, y);
 }
 
+/**
+ * O status da cobrança sozinho não conta o estorno pendente: um Pix com devolução em
+ * processamento pode seguir RECEIVED. Só `refunds[].status = DONE` é dinheiro devolvido.
+ */
+function traduzirCobranca(c: Resposta): StatusCobranca {
+  if (c.deleted === true) return "REMOVIDA";
+  const status = traduzirStatus(String(c.status));
+  if (status === "REEMBOLSADO") return status;
+  const estornos = Array.isArray(c.refunds) ? (c.refunds as Array<{ status?: string; value?: number }>) : [];
+  if (estornos.some((e) => e.status && e.status !== "DONE" && e.status !== "CANCELLED")) return "REEMBOLSO_PROCESSANDO";
+  const devolvido = estornos.filter((e) => e.status === "DONE").reduce((s, e) => s + (e.value ?? 0), 0);
+  if (devolvido > 0) return devolvido >= Number(c.value) ? "REEMBOLSADO" : "PARCIALMENTE_REEMBOLSADO";
+  return status;
+}
+
 function traduzirStatus(s: string): StatusCobranca {
   switch (s) {
     case "CONFIRMED":
@@ -370,6 +435,9 @@ function traduzirStatus(s: string): StatusCobranca {
       return "PAGO_RETIDO";
     case "REFUNDED":
       return "REEMBOLSADO";
+    case "REFUND_REQUESTED":
+    case "REFUND_IN_PROGRESS":
+      return "REEMBOLSO_PROCESSANDO";
     case "PARTIALLY_REFUNDED":
       return "PARCIALMENTE_REEMBOLSADO";
     case "OVERDUE":

@@ -10,6 +10,8 @@ export type CriarCobrancaInput = {
   metodo: PaymentMethod;
   descricao: string;
   pagador: { nome: string; email: string; documento?: string };
+  /** Último dia para pagar. */
+  vencimento: Date;
 };
 
 export type CobrancaCriada = {
@@ -21,7 +23,15 @@ export type CobrancaCriada = {
   expiraEm?: Date;
 };
 
-export type StatusCobranca = "PENDENTE" | "PAGO_RETIDO" | "FALHOU" | "REEMBOLSADO" | "PARCIALMENTE_REEMBOLSADO";
+export type StatusCobranca =
+  | "PENDENTE"
+  | "PAGO_RETIDO"
+  | "FALHOU"
+  | "REEMBOLSADO"
+  | "PARCIALMENTE_REEMBOLSADO"
+  | "REEMBOLSO_PROCESSANDO"
+  /** Apagada no provedor: não dá mais para pagar. */
+  | "REMOVIDA";
 
 export type LiberarRepasseInput = {
   payoutId: string;
@@ -52,8 +62,16 @@ export type AssinaturaInput = {
   descricao: string;
   pagador: { nome: string; email: string; documento?: string };
   primeiroVencimento: Date;
-  /** Número de cobranças mensais; o plano anual são 12. Ausente = sem fim. */
-  parcelas?: number;
+};
+
+/** Compra única dividida no cartão: a cliente autoriza uma vez e o banco divide a fatura. */
+export type ParcelamentoInput = {
+  assinaturaId: string;
+  valorParcelaCentavos: number;
+  parcelas: number;
+  descricao: string;
+  pagador: { nome: string; email: string; documento?: string };
+  vencimento: Date;
 };
 
 export type AssinaturaCriada = {
@@ -69,8 +87,10 @@ export type AssinaturaCriada = {
  * de idempotência — o provedor reenvia o mesmo evento enquanto não receber 200.
  */
 export type WebhookEvento =
-  | { tipo: "PAGAMENTO_CONFIRMADO"; eventoId: string; providerId: string; assinaturaProviderId?: string }
-  | { tipo: "PAGAMENTO_FALHOU"; eventoId: string; providerId: string; assinaturaProviderId?: string }
+  /** `parcelado`: a assinatura foi paga como compra parcelada, e o período é liberado inteiro. */
+  | { tipo: "PAGAMENTO_CONFIRMADO"; eventoId: string; providerId: string; assinaturaProviderId?: string; parcelado?: boolean }
+  | { tipo: "PAGAMENTO_FALHOU"; eventoId: string; providerId: string; assinaturaProviderId?: string; vencida?: boolean }
+  | { tipo: "REEMBOLSO_NEGADO"; eventoId: string; providerId: string; motivo: string }
   | { tipo: "REEMBOLSO_CONFIRMADO"; eventoId: string; providerId: string; valorCentavos: number }
   | { tipo: "IGNORADO" };
 
@@ -78,8 +98,11 @@ export interface PaymentProvider {
   readonly nome: string;
   criarCobranca(input: CriarCobrancaInput): Promise<CobrancaCriada>;
   consultarStatus(providerId: string): Promise<StatusCobranca>;
-  /** Devolve dinheiro de cobrança **já paga**. Para cobrança não paga, `cancelarCobranca`. */
-  reembolsar(providerId: string, valorCentavos?: number): Promise<void>;
+  /**
+   * Devolve o valor inteiro de cobrança **já paga**. Para cobrança não paga, `cancelarCobranca`.
+   * Lança quando o provedor recusa. "Processando" ainda não é devolvido.
+   */
+  reembolsar(providerId: string): Promise<"REEMBOLSADO" | "REEMBOLSO_PROCESSANDO">;
   /**
    * Derruba uma cobrança que nunca foi paga, para ela parar de ser pagável.
    * Separada de `reembolsar` porque no Asaas são operações distintas e excludentes:
@@ -91,6 +114,9 @@ export interface PaymentProvider {
   consultarRepasse(providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU">;
   criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada>;
   cancelarAssinatura(providerId: string): Promise<void>;
+  criarParcelamento(input: ParcelamentoInput): Promise<AssinaturaCriada>;
+  /** Só vale para parcelamento ainda não pago. */
+  cancelarParcelamento(providerId: string): Promise<void>;
   /** Valida a autenticidade da requisição e devolve o evento. Lança se não autêntica. */
   interpretarWebhook(req: Request): Promise<WebhookEvento>;
 }

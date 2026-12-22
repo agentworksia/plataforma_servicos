@@ -467,7 +467,7 @@ export function AgendarForm({
                 className={campoSelect}
               >
                 <option value="PIX">Pix</option>
-                <option value="CARTAO">Cartão</option>
+                <option value="CARTAO">Cartão de crédito</option>
               </select>
             </div>
             <div className="space-y-1.5">

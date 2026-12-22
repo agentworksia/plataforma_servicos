@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { atribuirProximaDaFila } from "@/lib/matching";
+import { passarParaProxima } from "@/lib/matching/serie";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
 
 export type OfertaState = { erro?: string } | undefined;
@@ -90,8 +91,14 @@ export async function aceitarOferta(_prev: OfertaState, formData: FormData): Pro
   });
   if (!oferta) return { erro: "Oferta não encontrada ou já respondida." };
   if (oferta.expiraEm < new Date()) {
-    await db.bookingOffer.update({ where: { id: oferta.id }, data: { status: "EXPIRADA", respondidoEm: new Date() } });
-    await atribuirProximaDaFila(oferta.bookingId);
+    const encerrou = await db.bookingOffer.updateMany({
+      where: { id: oferta.id, status: "PENDENTE" },
+      data: { status: "EXPIRADA", respondidoEm: new Date() },
+    });
+    // O cron pode ter encerrado antes e já ter chamado a próxima.
+    if (encerrou.count > 0 && oferta.booking.status === "AGUARDANDO_PROFISSIONAL") {
+      await passarParaProxima(oferta.bookingId, oferta.abrangeSerie ? oferta.booking.seriesId : null);
+    }
     revalidatePath("/profissional");
     return { erro: "Esta oferta expirou." };
   }
@@ -143,12 +150,17 @@ export async function recusarOferta(_prev: OfertaState, formData: FormData): Pro
 
   const oferta = await db.bookingOffer.findFirst({
     where: { id: offerId, professionalId, status: "PENDENTE" },
-    select: { id: true, bookingId: true },
+    select: { id: true, bookingId: true, abrangeSerie: true, booking: { select: { status: true, seriesId: true } } },
   });
   if (!oferta) return { erro: "Oferta não encontrada ou já respondida." };
 
-  await db.bookingOffer.update({ where: { id: oferta.id }, data: { status: "RECUSADA", respondidoEm: new Date() } });
-  await atribuirProximaDaFila(oferta.bookingId);
+  const recusou = await db.bookingOffer.updateMany({
+    where: { id: oferta.id, status: "PENDENTE" },
+    data: { status: "RECUSADA", respondidoEm: new Date() },
+  });
+  if (recusou.count > 0 && oferta.booking.status === "AGUARDANDO_PROFISSIONAL") {
+    await passarParaProxima(oferta.bookingId, oferta.abrangeSerie ? oferta.booking.seriesId : null);
+  }
   revalidatePath("/profissional");
   return undefined;
 }

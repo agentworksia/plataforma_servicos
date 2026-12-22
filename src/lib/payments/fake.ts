@@ -5,6 +5,7 @@ import type {
   CobrancaCriada,
   CriarCobrancaInput,
   LiberarRepasseInput,
+  ParcelamentoInput,
   PaymentProvider,
   RepasseResultado,
   StatusCobranca,
@@ -32,8 +33,9 @@ export class FakePaymentProvider implements PaymentProvider {
     return "PAGO_RETIDO";
   }
 
-  async reembolsar(providerId: string, valorCentavos?: number): Promise<void> {
-    console.info(`[payments:fake] reembolso ${providerId} (${valorCentavos ?? "total"})`);
+  async reembolsar(providerId: string): Promise<"REEMBOLSADO"> {
+    console.info(`[payments:fake] reembolso ${providerId}`);
+    return "REEMBOLSADO";
   }
 
   async cancelarCobranca(providerId: string): Promise<void> {
@@ -64,6 +66,16 @@ export class FakePaymentProvider implements PaymentProvider {
 
   async cancelarAssinatura(providerId: string): Promise<void> {
     console.info(`[payments:fake] assinatura cancelada ${providerId}`);
+  }
+
+  async criarParcelamento(input: ParcelamentoInput): Promise<AssinaturaCriada> {
+    const providerId = `fake_inst_${input.assinaturaId}_${Date.now()}`;
+    console.info(`[payments:fake] parcelamento criado ${providerId} (${input.parcelas}x)`);
+    return { provider: this.nome, providerId, checkoutUrl: `/pagamento/fake/${providerId}` };
+  }
+
+  async cancelarParcelamento(providerId: string): Promise<void> {
+    console.info(`[payments:fake] parcelamento removido ${providerId}`);
   }
 
   async interpretarWebhook(): Promise<WebhookEvento> {

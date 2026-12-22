@@ -35,26 +35,29 @@ export async function cancelarSerie(_prev: SerieState, formData: FormData): Prom
   // dentro do prazo é cancelada sem estorno; só as que começam depois do prazo são reembolsadas.
   const prazoHoras = await getSettingNumber("PRAZO_CANCELAMENTO_SEM_CUSTO_HORAS", 24);
   let reembolsadas = 0;
+  let recusadas = 0;
   for (const b of futuras) {
-    const { semCusto } = await cancelarComPolitica(b, {
+    const { estorno } = await cancelarComPolitica(b, {
       prazoHoras,
       canceladoPor: "CLIENTE",
       motivo: "Série cancelada pelo cliente",
     });
-    if (semCusto && b.payment?.status === "PAGO_RETIDO") reembolsadas += 1;
+    if (estorno === "REEMBOLSADO" || estorno === "REEMBOLSO_PROCESSANDO") reembolsadas += 1;
+    if (estorno === "REEMBOLSO_RECUSADO") recusadas += 1;
   }
 
   await db.bookingSeries.update({ where: { id: seriesId }, data: { ativo: false } });
 
   // Um aviso para a série toda, não um por ocorrência cancelada.
   if (futuras[0]) {
-    const semEstorno = futuras.length - reembolsadas;
+    const semEstorno = futuras.length - reembolsadas - recusadas;
     await avisarAdminsDoBooking(
       futuras[0].id,
       "CANCELADO",
       `Série cancelada pela cliente: ${futuras.length} ${futuras.length === 1 ? "data futura" : "datas futuras"}. ` +
         `${reembolsadas} estornada(s) (canceladas com mais de ${prazoHoras} h de antecedência); ` +
-        `${semEstorno} sem estorno (em cima da hora, dentro do prazo de ${prazoHoras} h).`,
+        `${semEstorno} sem estorno (não pagas ou dentro do prazo de ${prazoHoras} h).` +
+        (recusadas ? ` <strong>${recusadas} com devolução recusada pelo Asaas</strong>; o site tenta de novo de hora em hora.` : ""),
     );
   }
 

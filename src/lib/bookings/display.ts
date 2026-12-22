@@ -1,4 +1,4 @@
-import type { BookingStatus, PaymentStatus, PayoutStatus } from "@/generated/prisma/enums";
+import type { BookingStatus, PaymentMethod, PaymentStatus, PayoutStatus } from "@/generated/prisma/enums";
 
 export const STATUS_BOOKING: Record<BookingStatus, { label: string; cor: "amarelo" | "verde" | "vermelho" | "neutro" }> = {
   AGUARDANDO_PROFISSIONAL: { label: "Aguardando profissional", cor: "amarelo" },
@@ -15,8 +15,12 @@ export const STATUS_PAGAMENTO: Record<PaymentStatus, string> = {
   LIBERADO: "Liberado",
   REEMBOLSADO: "Reembolsado",
   PARCIALMENTE_REEMBOLSADO: "Reembolso parcial",
+  REEMBOLSO_PROCESSANDO: "Devolução em andamento",
+  REEMBOLSO_RECUSADO: "Devolução recusada",
   FALHOU: "Falhou",
 };
+
+export const LABEL_METODO: Record<PaymentMethod, string> = { PIX: "Pix", CARTAO: "Cartão de crédito" };
 
 export const STATUS_PAYOUT: Record<PayoutStatus, string> = {
   PENDENTE: "Pendente",

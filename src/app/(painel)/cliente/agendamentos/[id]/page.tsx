@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatDuracao, formatData, formatInstante, formatBRL, minutosParaHora } from "@/lib/format";
-import { LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
+import { LABEL_METODO, LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
 import { avaliarServico, cancelarAgendamento } from "@/lib/bookings/cliente-actions";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,7 @@ export default async function AgendamentoDetalhePage({ params }: { params: Promi
       criadoEm: true,
       address: true,
       professional: { select: { user: { select: { name: true } } } },
+      metodoPagamento: true,
       pagamentoExpiraEm: true,
       payment: { select: { status: true, metodo: true, pixCopiaCola: true, checkoutUrl: true } },
       offers: { where: { status: "PENDENTE" }, select: { id: true } },
@@ -106,9 +107,22 @@ export default async function AgendamentoDetalhePage({ params }: { params: Promi
           <Linha rotulo="Serviço">{formatBRL(b.valorServico)}</Linha>
           {b.valorExtras > 0 && <Linha rotulo="Extras">{formatBRL(b.valorExtras)}</Linha>}
           <Linha rotulo="Total">{formatBRL(b.valorTotal)}</Linha>
-          <Linha rotulo="Método">{b.payment?.metodo ?? "—"}</Linha>
+          <Linha rotulo="Método">{LABEL_METODO[b.payment?.metodo ?? b.metodoPagamento]}</Linha>
           <Linha rotulo="Status">{b.payment ? STATUS_PAGAMENTO[b.payment.status] : "—"}</Linha>
         </div>
+        {b.payment?.status === "REEMBOLSO_RECUSADO" && (
+          <p className="mt-4 rounded-botao bg-laranja-50 p-3 text-sm leading-relaxed text-laranja-700">
+            O banco recusou a devolução de {formatBRL(b.valorTotal)}. Você não perde o valor: a nossa equipe já foi
+            avisada e a devolução será tentada de novo. Dúvidas, fale com a gente em{" "}
+            <Link href="/contato" className="underline">contato</Link>.
+          </p>
+        )}
+        {b.payment?.status === "REEMBOLSO_PROCESSANDO" && (
+          <p className="mt-4 rounded-botao bg-areia-50 p-3 text-sm leading-relaxed text-areia-700">
+            A devolução de {formatBRL(b.valorTotal)} foi pedida e está em andamento.
+            {b.payment.metodo === "CARTAO" && " No cartão, ela pode levar até 10 dias úteis para aparecer na fatura."}
+          </p>
+        )}
         {b.status === "AGUARDANDO_PAGAMENTO" && b.payment?.checkoutUrl && (
           <div className="mt-4 space-y-2">
             <a
@@ -128,7 +142,7 @@ export default async function AgendamentoDetalhePage({ params }: { params: Promi
             )}
           </div>
         )}
-        {b.payment?.pixCopiaCola && (
+        {b.status === "AGUARDANDO_PAGAMENTO" && b.payment?.pixCopiaCola && (
           <div className="mt-3">
             <p className="text-sm text-areia-600">Ou copie o código Pix:</p>
             <p className="mt-1 break-all rounded bg-areia-100 p-2 text-xs text-areia-600">{b.payment.pixCopiaCola}</p>

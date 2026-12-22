@@ -57,6 +57,10 @@ export async function contratarPlano(
 
   const config = PLANOS[plano];
   const primeiroVencimento = new Date();
+  const anterior = await db.assinatura.findUnique({
+    where: { professionalId },
+    select: { plano: true, providerId: true },
+  });
 
   const assinatura = await db.assinatura.upsert({
     where: { professionalId },
@@ -67,32 +71,42 @@ export async function contratarPlano(
       valorCentavos: config.valorCentavos,
       status: "PENDENTE",
     },
-    update: {
+    // O plano só troca depois que a cobrança nova existe: se o provedor falhar, o atual segue.
+    update: {},
+  });
+
+  const descricao = `Prime Diárias — plano ${config.nome}`;
+  const pagador = {
+    nome: perfil.user.name ?? "Profissional",
+    email: perfil.user.email,
+    documento: perfil.cpf ?? undefined,
+  };
+  const criada = config.parcelas
+    ? await payments.criarParcelamento({
+        assinaturaId: assinatura.id,
+        valorParcelaCentavos: config.valorCentavos,
+        parcelas: config.parcelas,
+        descricao,
+        pagador,
+        vencimento: primeiroVencimento,
+      })
+    : await payments.criarAssinatura({
+        assinaturaId: assinatura.id,
+        valorCentavos: config.valorCentavos,
+        metodo,
+        descricao,
+        pagador,
+        primeiroVencimento,
+      });
+
+  await db.assinatura.update({
+    where: { id: assinatura.id },
+    data: {
       plano,
       metodo,
       valorCentavos: config.valorCentavos,
       status: "PENDENTE",
       canceladaEm: null,
-    },
-  });
-
-  const criada = await payments.criarAssinatura({
-    assinaturaId: assinatura.id,
-    valorCentavos: config.valorCentavos,
-    metodo,
-    descricao: `Prime Diárias — plano ${config.nome}`,
-    pagador: {
-      nome: perfil.user.name ?? "Profissional",
-      email: perfil.user.email,
-      documento: perfil.cpf ?? undefined,
-    },
-    primeiroVencimento,
-    parcelas: config.parcelas ?? undefined,
-  });
-
-  await db.assinatura.update({
-    where: { id: assinatura.id },
-    data: {
       provider: criada.provider,
       providerId: criada.providerId,
       checkoutUrl: criada.checkoutUrl ?? null,
@@ -101,19 +115,26 @@ export async function contratarPlano(
     },
   });
 
+  // Trocar de plano não pode deixar o anterior cobrando: no cartão ela pagaria os dois.
+  if (anterior?.providerId) await encerrarNoProvedor(anterior.plano, anterior.providerId);
+
   return { checkoutUrl: criada.checkoutUrl, pixCopiaCola: criada.pixCopiaCola };
+}
+
+async function encerrarNoProvedor(plano: PlanoAssinatura, providerId: string): Promise<void> {
+  try {
+    // Parcelamento já pago o Asaas não remove, e está certo: o ano foi comprado inteiro.
+    if (PLANOS[plano].parcelas) await payments.cancelarParcelamento(providerId);
+    else await payments.cancelarAssinatura(providerId);
+  } catch (err) {
+    console.error("[assinatura] provedor recusou o cancelamento", err);
+  }
 }
 
 export async function cancelarPlano(professionalId: string): Promise<void> {
   const a = await db.assinatura.findUnique({ where: { professionalId } });
   if (!a) return;
-  if (a.providerId) {
-    try {
-      await payments.cancelarAssinatura(a.providerId);
-    } catch (err) {
-      console.error("[assinatura] provedor recusou o cancelamento", err);
-    }
-  }
+  if (a.providerId) await encerrarNoProvedor(a.plano, a.providerId);
   // `ativaAte` não é zerado: quem já pagou o mês usa até o fim do período.
   await db.assinatura.update({
     where: { id: a.id },
@@ -121,11 +142,16 @@ export async function cancelarPlano(professionalId: string): Promise<void> {
   });
 }
 
-/** Chamado pelo webhook quando uma cobrança da assinatura é confirmada. */
+/**
+ * Chamado pelo webhook quando uma cobrança da assinatura é confirmada. No plano parcelado o
+ * cartão autoriza o ano inteiro de uma vez, então a primeira parcela confirmada libera os 12
+ * meses e as outras só ficam registradas.
+ */
 export async function registrarMensalidadePaga(
   assinaturaProviderId: string,
   cobrancaProviderId: string,
   valorCentavos: number,
+  parcelado = false,
 ): Promise<void> {
   const a = await db.assinatura.findUnique({ where: { providerId: assinaturaProviderId } });
   if (!a) {
@@ -147,13 +173,9 @@ export async function registrarMensalidadePaga(
   // pagar adiantado estende em vez de encurtar.
   const base = a.ativaAte && a.ativaAte > new Date() ? a.ativaAte : new Date();
   const ativaAte = new Date(base);
-  ativaAte.setUTCMonth(ativaAte.getUTCMonth() + 1);
+  ativaAte.setUTCMonth(ativaAte.getUTCMonth() + (parcelado ? (PLANOS[a.plano].parcelas ?? 1) : 1));
 
-  await db.$transaction([
-    db.assinatura.update({
-      where: { id: a.id },
-      data: { status: "ATIVA", ativaAte, proximaCobranca: ativaAte },
-    }),
+  const registrarCobranca = () =>
     db.assinaturaCobranca.upsert({
       where: { providerId: cobrancaProviderId },
       create: {
@@ -165,7 +187,33 @@ export async function registrarMensalidadePaga(
         pagoEm: new Date(),
       },
       update: { status: "PAGO_RETIDO", pagoEm: new Date() },
+    });
+
+  if (parcelado) {
+    // As 12 confirmações chegam quase juntas; a unique de `webhook_eventos` deixa só uma
+    // liberar o ano. `skipDuplicates` porque erro aqui faria o Asaas reenviar e, insistindo,
+    // pausar a fila de webhooks.
+    await db.$transaction(async (tx) => {
+      const { count } = await tx.webhookEvento.createMany({
+        data: { provider: a.provider, eventoId: `parcelamento:${assinaturaProviderId}`, tipo: "PLANO_LIBERADO" },
+        skipDuplicates: true,
+      });
+      if (count === 0) return;
+      await tx.assinatura.update({
+        where: { id: a.id },
+        data: { status: "ATIVA", ativaAte, proximaCobranca: null },
+      });
+    });
+    await registrarCobranca();
+    return;
+  }
+
+  await db.$transaction([
+    db.assinatura.update({
+      where: { id: a.id },
+      data: { status: "ATIVA", ativaAte, proximaCobranca: ativaAte },
     }),
+    registrarCobranca(),
   ]);
 }
 

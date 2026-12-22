@@ -33,7 +33,7 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
   }
 
   const prazoHoras = await getSettingNumber("PRAZO_CANCELAMENTO_SEM_CUSTO_HORAS", 24);
-  const { semCusto } = await cancelarComPolitica(b, {
+  const { semCusto, estorno } = await cancelarComPolitica(b, {
     prazoHoras,
     canceladoPor: "CLIENTE",
     motivo: motivo ?? undefined,
@@ -42,9 +42,15 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
   await avisarAdminsDoBooking(
     bookingId,
     "CANCELADO",
-    semCusto
-      ? "Cancelado pela cliente dentro do prazo — o valor foi estornado."
-      : "Cancelado pela cliente fora do prazo — **não** houve estorno.",
+    !semCusto
+      ? "Cancelado pela cliente fora do prazo — <strong>não</strong> houve estorno."
+      : estorno === "REEMBOLSADO"
+        ? "Cancelado pela cliente dentro do prazo — o valor foi estornado."
+        : estorno === "REEMBOLSO_PROCESSANDO"
+          ? "Cancelado pela cliente dentro do prazo — a devolução está em processamento no Asaas."
+          : estorno === "REEMBOLSO_RECUSADO"
+            ? "Cancelado pela cliente dentro do prazo — <strong>o Asaas recusou a devolução</strong>. O site vai tentar de novo de hora em hora."
+            : "Cancelado pela cliente dentro do prazo — não havia pagamento a devolver.",
   );
 
   revalidatePath(`/cliente/agendamentos/${bookingId}`);
