@@ -155,3 +155,17 @@ export function formatCpfCnpj(doc: string): string {
   if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
   return doc;
 }
+
+/** Endereço em uma linha: "Rua X, 120, apto 31 — Batel, Curitiba/PR, CEP 80420-000". */
+export function formatEndereco(a: {
+  logradouro: string;
+  numero: string;
+  complemento: string | null;
+  bairro: string;
+  cidade: string;
+  uf: string;
+  cep: string;
+}): string {
+  const rua = [a.logradouro, a.numero, a.complemento].filter((p) => p?.trim()).join(", ");
+  return `${rua} — ${a.bairro}, ${a.cidade}/${a.uf}, CEP ${formatCep(a.cep)}`;
+}

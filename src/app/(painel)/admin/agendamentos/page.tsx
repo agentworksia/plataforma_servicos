@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
-import { formatDuracao, formatData, formatBRL, minutosParaHora } from "@/lib/format";
+import { formatDuracao, formatData, formatBRL, formatEndereco, minutosParaHora } from "@/lib/format";
 import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
 import { reprocessarFila } from "@/lib/admin/bookings-actions";
 import { preparaOpcoesDeDesignacao } from "@/lib/admin/designacao";
@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { MARCA } from "@/lib/marca";
+import { buttonVariants } from "@/components/ui/button";
 import type { BookingStatus } from "@/generated/prisma/enums";
 
 export const metadata: Metadata = { title: "Agendamentos" };
@@ -23,6 +25,33 @@ const FILTROS: { label: string; status?: BookingStatus }[] = [
   { label: "Cancelados", status: "CANCELADO" },
   { label: "Todos", status: undefined },
 ];
+
+type DadosDoServico = {
+  tipoServico: string;
+  data: Date;
+  inicioMin: number;
+  duracaoMinutos: number;
+  address: Parameters<typeof formatEndereco>[0] & { referencia: string | null };
+  client: { user: { name: string | null } };
+  professional: { user: { name: string | null; telefone: string | null } } | null;
+};
+
+/** Conversa com a profissional já com dia, horário e endereço. O admin só confere e envia. */
+function linkParaProfissional(b: DadosDoServico): string | null {
+  const telefone = b.professional?.user.telefone?.replace(/\D/g, "");
+  if (!telefone) return null;
+  const texto = [
+    `Olá, ${b.professional?.user.name?.trim().split(/\s+/)[0] ?? ""}! Seu serviço da ${MARCA.nome} está confirmado.`,
+    "",
+    `Serviço: ${LABEL_SERVICO[b.tipoServico] ?? b.tipoServico}`,
+    `Dia: ${formatData(b.data)}`,
+    `Horário: ${minutosParaHora(b.inicioMin)} às ${minutosParaHora(b.inicioMin + b.duracaoMinutos)}`,
+    `Endereço: ${formatEndereco(b.address)}`,
+    ...(b.address.referencia ? [`Referência: ${b.address.referencia}`] : []),
+    `Cliente: ${b.client.user.name ?? "—"}`,
+  ].join("\n");
+  return `https://wa.me/${telefone.length > 11 ? telefone : `55${telefone}`}?text=${encodeURIComponent(texto)}`;
+}
 
 export default async function AdminAgendamentosPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   await requireRole("ADMIN");
@@ -47,9 +76,11 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
       duracaoMinutos: true,
       status: true,
       valorTotal: true,
-      address: { select: { bairro: true, cidade: true } },
+      address: {
+        select: { logradouro: true, numero: true, complemento: true, bairro: true, cidade: true, uf: true, cep: true, referencia: true },
+      },
       client: { select: { user: { select: { name: true } } } },
-      professional: { select: { user: { select: { name: true } } } },
+      professional: { select: { user: { select: { name: true, telefone: true } } } },
       offers: { where: { status: "PENDENTE" }, select: { professional: { select: { user: { select: { name: true } } } } } },
     },
   });
@@ -85,6 +116,7 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
         {bookings.length === 0 && <EmptyState titulo="Nada aqui" descricao="Ajuste o filtro acima." />}
         {bookings.map((b) => {
           const st = STATUS_BOOKING[b.status];
+          const envio = b.status === "AGENDADO" || b.status === "EM_ANDAMENTO" ? linkParaProfissional(b) : null;
           return (
             <div key={b.id} className="rounded-xl border border-areia-200 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -93,8 +125,11 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
                     {LABEL_SERVICO[b.tipoServico] ?? b.tipoServico} · {formatBRL(b.valorTotal)}
                   </div>
                   <div className="text-areia-500">
-                    {formatData(b.data)} · {minutosParaHora(b.inicioMin)} · {formatDuracao(b.duracaoMinutos)} · {b.address.bairro}, {b.address.cidade}
+                    {formatData(b.data)} · {minutosParaHora(b.inicioMin)} às{" "}
+                    {minutosParaHora(b.inicioMin + b.duracaoMinutos)} ({formatDuracao(b.duracaoMinutos)})
                   </div>
+                  <div className="mt-1 font-medium text-areia-900">{formatEndereco(b.address)}</div>
+                  {b.address.referencia && <div className="text-areia-600">Referência: {b.address.referencia}</div>}
                   <div className="text-areia-500">
                     Cliente: {b.client.user.name} · Profissional: {b.professional?.user.name ?? "—"}
                     {b.offers[0] ? ` (oferta pendente p/ ${b.offers[0].professional.user.name})` : ""}
@@ -102,6 +137,17 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
                 </div>
                 <Badge cor={st.cor}>{st.label}</Badge>
               </div>
+
+              {envio && (
+                <a
+                  href={envio}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn(buttonVariants({ size: "sm" }), "mt-3")}
+                >
+                  Enviar endereço à profissional no WhatsApp
+                </a>
+              )}
 
               {DESIGNAVEL.includes(b.status) && (
                 <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-areia-100 pt-3">
