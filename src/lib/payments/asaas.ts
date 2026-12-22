@@ -304,17 +304,17 @@ export class AsaasPaymentProvider implements PaymentProvider {
     await this.chamar(`/subscriptions/${providerId}`, { method: "DELETE" });
   }
 
-  async faturaDoCiclo(assinaturaProviderId: string, perto: Date): Promise<FaturaAberta | null> {
+  async faturaAberta(assinaturaProviderId: string, perto: Date): Promise<FaturaAberta | null> {
     const lista = await this.chamar(`/subscriptions/${assinaturaProviderId}/payments?limit=100`);
     const distancia = (c: Resposta) => Math.abs(new Date(`${String(c.dueDate)}T12:00:00Z`).getTime() - perto.getTime());
-    const doCiclo = ((lista.data as Resposta[] | undefined) ?? [])
-      .filter((c) => c.deleted !== true)
+    const aberta = ((lista.data as Resposta[] | undefined) ?? [])
+      .filter((c) => c.deleted !== true && ["PENDING", "OVERDUE"].includes(String(c.status)))
       .sort((a, b) => distancia(a) - distancia(b))[0];
-    if (!doCiclo || !["PENDING", "OVERDUE"].includes(String(doCiclo.status))) return null;
+    if (!aberta) return null;
 
-    const providerId = String(doCiclo.id);
+    const providerId = String(aberta.id);
     let pixCopiaCola: string | undefined;
-    if (doCiclo.billingType === "PIX") {
+    if (aberta.billingType === "PIX") {
       try {
         const qr = await this.chamar(`/payments/${providerId}/pixQrCode`);
         pixCopiaCola = typeof qr.payload === "string" ? qr.payload : undefined;
@@ -324,9 +324,9 @@ export class AsaasPaymentProvider implements PaymentProvider {
     }
     return {
       providerId,
-      valorCentavos: Math.round(Number(doCiclo.value) * 100),
-      vencimento: new Date(`${String(doCiclo.dueDate)}T12:00:00Z`),
-      checkoutUrl: typeof doCiclo.invoiceUrl === "string" ? doCiclo.invoiceUrl : undefined,
+      valorCentavos: Math.round(Number(aberta.value) * 100),
+      vencimento: new Date(`${String(aberta.dueDate)}T12:00:00Z`),
+      checkoutUrl: typeof aberta.invoiceUrl === "string" ? aberta.invoiceUrl : undefined,
       pixCopiaCola,
     };
   }

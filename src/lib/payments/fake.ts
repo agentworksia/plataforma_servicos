@@ -68,7 +68,7 @@ export class FakePaymentProvider implements PaymentProvider {
     console.info(`[payments:fake] assinatura cancelada ${providerId}`);
   }
 
-  async faturaDoCiclo(): Promise<null> {
+  async faturaAberta(): Promise<null> {
     return null;
   }
 

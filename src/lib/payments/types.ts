@@ -118,10 +118,11 @@ export interface PaymentProvider {
   criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada>;
   cancelarAssinatura(providerId: string): Promise<void>;
   /**
-   * Fatura do ciclo que vence mais perto de `perto`, ou `null` se ela já foi paga ou ainda não
-   * existe. Pela data, e não "a primeira em aberto": pode sobrar fatura velha de um mês sem uso.
+   * Fatura em aberto que vence mais perto de `perto`, ou `null` se não há nenhuma. Pela data, e
+   * não "a primeira": pode sobrar fatura velha de um mês sem uso. E nunca pela fatura do mês
+   * exato: as de dezembro foram removidas no Asaas em 30/11/2026, e a próxima era a de janeiro.
    */
-  faturaDoCiclo(assinaturaProviderId: string, perto: Date): Promise<FaturaAberta | null>;
+  faturaAberta(assinaturaProviderId: string, perto: Date): Promise<FaturaAberta | null>;
   criarParcelamento(input: ParcelamentoInput): Promise<AssinaturaCriada>;
   /** Só vale para parcelamento ainda não pago. */
   cancelarParcelamento(providerId: string): Promise<void>;

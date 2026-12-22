@@ -291,7 +291,7 @@ export async function renovarFaturas(agora = new Date()): Promise<number> {
   for (const a of lista) {
     if (!a.providerId || !a.ativaAte) continue;
     try {
-      const fatura = await payments.faturaDoCiclo(a.providerId, a.ativaAte > agora ? a.ativaAte : agora);
+      const fatura = await payments.faturaAberta(a.providerId, a.ativaAte > agora ? a.ativaAte : agora);
       // `ativaAte` no filtro: se o pagamento entrou durante a consulta, esta fatura já era.
       const { count } = await db.assinatura.updateMany({
         where: { id: a.id, providerId: a.providerId, ativaAte: a.ativaAte, status: { in: ["ATIVA", "ATRASADA"] } },
