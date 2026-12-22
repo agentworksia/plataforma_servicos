@@ -72,7 +72,8 @@ export default function PrivacidadePage() {
       </p>
       <p>
         A cliente vê o nome e a foto de perfil da profissional designada. A profissional vê o endereço do
-        serviço apenas depois de aceitar o atendimento — nos avisos por e-mail aparecem só bairro e cidade.
+        serviço apenas depois de aceitar o atendimento — nas ofertas aparecem só bairro e cidade. Com o
+        serviço pago, ela recebe o endereço completo também pelo WhatsApp.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Documentos e acesso</h2>

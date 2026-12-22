@@ -64,8 +64,15 @@ export const MODELOS = {
   },
   prof_servico_confirmado: {
     texto:
-      "Olá, {{1}}! A cliente pagou e o serviço de {{2}} em {{3}} está confirmado. O endereço completo está no seu painel.",
-    exemplo: ["Rosângela", "Diária de limpeza padrão", "12 de janeiro de 2027"],
+      "Olá, {{1}}! A cliente pagou e o serviço de {{2}} está confirmado. Dia: {{3}}. Horário: {{4}}. Endereço: {{5}}. Cliente: {{6}}. Os detalhes também estão no seu painel.",
+    exemplo: [
+      "Rosângela",
+      "Diária de limpeza padrão",
+      "12 de janeiro de 2027",
+      "08:00 às 14:00",
+      "Rua Exemplo, 120, apto 31 — Batel, Curitiba/PR, CEP 80420-000 (portão azul)",
+      "Marina",
+    ],
     painel: "profissional",
   },
   prof_repasse_enviado: {

@@ -309,6 +309,8 @@ Regras de negócio que não são óbvias pelo código:
   continua saindo junto. `Setting.WHATSAPP_ENVIO` manda: `desligado` (padrão), `ligado` ou um
   celular, e aí só ele recebe. Ninguém lê o número: quem escreve recebe uma resposta por dia
   (`api/webhooks/whatsapp`), e PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+- **Endereço completo só sai em `prof_servico_confirmado`**, com o serviço aceito e pago. Oferta e
+  designação mostram bairro e cidade. O admin vê o endereço em `/admin/agendamentos`.
 - **O contato com pessoas sai de `ATENDIMENTO`** (`lib/marca.ts`): e-mail enquanto não houver um
   segundo número. Quando houver, preencha `WHATSAPP_ATENDIMENTO` e todas as telas mudam.
 - **A plataforma não abre subconta Asaas** (desde 03/12/2026). O Asaas cobra **R$ 12,90 por

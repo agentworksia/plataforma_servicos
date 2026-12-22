@@ -4,7 +4,7 @@ import { payments } from "@/lib/payments";
 import { exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
 import { avisarCobrancaACliente } from "@/lib/email/notificacoes";
-import { avisarPagamentoConfirmado } from "@/lib/whatsapp/avisos";
+import { avisarNovaProfissional, avisarPagamentoConfirmado } from "@/lib/whatsapp/avisos";
 
 /** Horas que a cliente tem para pagar depois que a profissional aceita. */
 export const HORAS_PARA_PAGAR = 12;
@@ -48,6 +48,7 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
         where: { id: booking.id },
         data: { status: "AGENDADO", pagamentoExpiraEm: null },
       });
+      await avisarNovaProfissional(booking.id);
     }
     return;
   }
