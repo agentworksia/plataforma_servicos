@@ -60,7 +60,7 @@ export function ehTipoValido(v: string | undefined): v is ServiceType {
 
 /**
  * O que perguntar sobre a obra. O pós-obra é sob análise, então isto vai na tela como
- * "conte pelo WhatsApp": são as respostas que a equipe precisa para dar o valor e para a
+ * "conte na mensagem": são as respostas que a equipe precisa para dar o valor e para a
  * profissional levar o produto e o EPI certos.
  */
 export const ROTEIRO_POS_OBRA = [
@@ -72,4 +72,4 @@ export const ROTEIRO_POS_OBRA = [
   "Se água e energia já estão ligadas.",
 ];
 
-export const MENSAGEM_WHATSAPP_POS_OBRA = "Olá! Quero um orçamento de limpeza pós-obra.";
+export const MENSAGEM_POS_OBRA = "Olá! Quero um orçamento de limpeza pós-obra.";

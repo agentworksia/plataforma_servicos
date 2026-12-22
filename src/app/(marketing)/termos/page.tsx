@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { MARCA, linkWhatsApp } from "@/lib/marca";
+import { ATENDIMENTO, MARCA } from "@/lib/marca";
 
 export const metadata: Metadata = { title: "Termos de uso" };
 
@@ -129,16 +129,7 @@ export default function TermosPage() {
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">8. Contato e foro</h2>
       <p>
-        Dúvidas e reclamações: WhatsApp{" "}
-        <a
-          href={linkWhatsApp()}
-          target="_blank"
-          rel="noreferrer"
-          className="text-marinho-700 underline"
-        >
-          {MARCA.contato.whatsappExibicao}
-        </a>{" "}
-        ou{" "}
+        Dúvidas e reclamações: {ATENDIMENTO.whatsapp && `WhatsApp ${ATENDIMENTO.whatsapp.exibicao} ou `}
         <a href={`mailto:${MARCA.contato.email}`} className="text-marinho-700 underline">
           {MARCA.contato.email}
         </a>

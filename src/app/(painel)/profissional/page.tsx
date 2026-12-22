@@ -19,7 +19,7 @@ import { confirmarRecebimento, recusarDesignacao } from "@/lib/professionals/des
 import { ActionForm } from "@/components/action-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ProfessionalStatus } from "@/generated/prisma/enums";
-import { MARCA } from "@/lib/marca";
+import { ATENDIMENTO } from "@/lib/marca";
 import { acessoAcabando, estaEmDia, PLANOS } from "@/lib/assinaturas";
 import { Badge } from "@/components/ui/badge";
 
@@ -34,12 +34,12 @@ const AVISO: Record<ProfessionalStatus, { cor: string; titulo: string; texto: st
   REPROVADA: {
     cor: "border-red-300 bg-red-50 text-red-900",
     titulo: "Cadastro não aprovado",
-    texto: `Fale com a gente pelo WhatsApp ${MARCA.contato.whatsappExibicao} para entender o motivo e reenviar seus dados.`,
+    texto: `Fale com a gente por ${ATENDIMENTO.canal}: ${ATENDIMENTO.endereco}, para entender o motivo e reenviar seus dados.`,
   },
   SUSPENSA: {
     cor: "border-red-300 bg-red-50 text-red-900",
     titulo: "Conta suspensa",
-    texto: `Sua conta está temporariamente suspensa. Fale com a gente pelo WhatsApp ${MARCA.contato.whatsappExibicao}.`,
+    texto: `Sua conta está temporariamente suspensa. Fale com a gente por ${ATENDIMENTO.canal}: ${ATENDIMENTO.endereco}.`,
   },
   APROVADA: null,
 };
