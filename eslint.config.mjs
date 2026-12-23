@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Arquivo da marca entregue pronto: fica igual ao original.
+    "public/marca/logo-prime.js",
   ]),
 ]);
 

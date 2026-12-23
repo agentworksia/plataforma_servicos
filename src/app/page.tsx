@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SeletorPreco } from "@/components/seletor-preco";
 import { TabelaPrecos } from "@/components/tabela-precos";
-import { MarcaAnimada } from "@/components/marca-animada";
+import { LogoPrime } from "@/components/LogoPrime";
 import { buttonVariants } from "@/components/ui/button";
 import { SERVICOS, MENSAGEM_WHATSAPP_POS_OBRA } from "@/lib/servicos";
 import { ehSobAnalise, precoMinimo } from "@/lib/pricing/tabela";
@@ -133,8 +133,8 @@ export default async function HomePage() {
 
             {/* No celular a marca abre a página, pequena, acima do título; no desktop
                 ocupa a coluna da direita dentro do painel. */}
-            <div className="entra-foto order-first mx-auto w-40 rounded-foto lg:order-none lg:mx-0 lg:w-auto lg:bg-marinho-900/40 lg:p-10">
-              <MarcaAnimada className="mx-auto w-full max-w-sm" />
+            <div className="entra-foto order-first mx-auto w-64 rounded-foto lg:order-none lg:mx-0 lg:w-auto lg:bg-marinho-900/40 lg:p-10">
+              <LogoPrime formato="simbolo" fundo="azul" espera={6} className="mx-auto w-full max-w-md" />
             </div>
           </div>
         </section>
