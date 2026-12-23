@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SeletorPreco } from "@/components/seletor-preco";
 import { TabelaPrecos } from "@/components/tabela-precos";
-import { MarcaAnimada } from "@/components/marca-animada";
+import { FaixaLogo } from "@/components/FaixaLogo";
 import { buttonVariants } from "@/components/ui/button";
 import { SERVICOS, MENSAGEM_WHATSAPP_POS_OBRA } from "@/lib/servicos";
 import { ehSobAnalise, precoMinimo } from "@/lib/pricing/tabela";
@@ -103,8 +103,10 @@ export default async function HomePage() {
       <SiteHeader />
 
       <main className="flex-1">
-        {/* Capa: bloco navy da marca. Texto e símbolo em colunas separadas, para o
-            desenho nunca invadir o título — foi o que quebrou na primeira montagem. */}
+        <FaixaLogo />
+
+        {/* Capa: bloco navy da marca, texto à esquerda e preço à direita. No celular o
+            preço fica abaixo do texto. */}
         <section className="bg-marinho-800">
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 lg:grid-cols-[1.15fr_.85fr] lg:gap-14 lg:py-24">
             <div>
@@ -119,22 +121,16 @@ export default async function HomePage() {
                 Metropolitana e no litoral de Santa Catarina. Você agenda pelo site e acompanha até o
                 serviço terminar.
               </p>
-
-              <div className="entra mt-8 max-w-md" style={{ animationDelay: "180ms" }}>
-                {temDiaria ? (
-                  <SeletorPreco precos={precosCuritiba} />
-                ) : (
-                  <Link href="/agendar" className={buttonVariants({ size: "lg" })}>
-                    Agendar uma diária
-                  </Link>
-                )}
-              </div>
             </div>
 
-            {/* No celular a marca abre a página, pequena, acima do título; no desktop
-                ocupa a coluna da direita dentro do painel. */}
-            <div className="entra-foto order-first mx-auto w-40 rounded-foto lg:order-none lg:mx-0 lg:w-auto lg:bg-marinho-900/40 lg:p-10">
-              <MarcaAnimada className="mx-auto w-full max-w-sm" />
+            <div className="entra w-full max-w-md lg:justify-self-end" style={{ animationDelay: "180ms" }}>
+              {temDiaria ? (
+                <SeletorPreco precos={precosCuritiba} />
+              ) : (
+                <Link href="/agendar" className={buttonVariants({ size: "lg" })}>
+                  Agendar uma diária
+                </Link>
+              )}
             </div>
           </div>
         </section>

@@ -12,7 +12,14 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Arquivo da marca entregue pronto: fica igual ao original.
+    "public/marca/logo-prime.js",
   ]),
+  {
+    // Também entregue pronto e mantido igual ao original.
+    files: ["src/components/LogoPrime.tsx"],
+    rules: { "react-hooks/refs": "off", "react-hooks/set-state-in-effect": "off" },
+  },
 ]);
 
 export default eslintConfig;
