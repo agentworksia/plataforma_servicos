@@ -4,12 +4,12 @@
  * limpeza e termina no vetor oficial da marca.
  *
  * Atributos (todos opcionais):
- *   formato    "simbolo" (padrão) | "completo" (símbolo + nome)
- *   fundo      "azul" (padrão, para fundo escuro) | "claro"
+ *   formato    "completo" (padrão, símbolo + nome) | "simbolo"
+ *   fundo      "claro" (padrão, para fundo branco) | "azul" (para fundo escuro)
  *   estilo     "volume" (padrão) | "chapado"
  *   espera     segundos até se limpar sozinha (padrão 6). "nunca" = só com interação
  *   interacao  "sim" (padrão) | "nao"
- *   repetir    segundos limpa antes de sujar de novo (padrão 0 = fica limpa)
+ *   repetir    segundos limpa antes de sujar de novo (padrão 5; 0 = fica limpa)
  *   escala     tamanho da logo dentro da caixa (padrão 1)
  *
  * Métodos: el.limpar(), el.sujar()     Eventos: "logo-suja", "logo-limpando", "logo-limpa"
@@ -67,8 +67,8 @@
   var FS = 'precision mediump float;varying vec4 v;uniform float o;void main(){float q=length(gl_PointCoord-.5)*2.;' +
     'float m=v.a*o*(1.-smoothstep(.72,1.,q));gl_FragColor=vec4(v.rgb*m,m);}';
 
-  var CSS = ':host{display:block;position:relative;width:100%;aspect-ratio:1/1;-webkit-tap-highlight-color:transparent}' +
-    ':host([formato=completo]){aspect-ratio:5/2}:host([hidden]){display:none}' +
+  var CSS = ':host{display:block;position:relative;width:100%;aspect-ratio:5/2;-webkit-tap-highlight-color:transparent}' +
+    ':host([formato=simbolo]){aspect-ratio:1/1}:host([hidden]){display:none}' +
     '.v,canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}' +
     '.v{opacity:0;transition:opacity .45s ease}.v svg{position:absolute;display:block;overflow:visible}' +
     ':host([data-estado=limpa]) .v{opacity:1}' +
@@ -128,8 +128,8 @@
     _montar(redim) {
       var eu = this, ficaLimpa = redim && (this._modo === 'limpa' || this._modo === 'limpando'), W = this.clientWidth, H = this.clientHeight, vez = this._vez = (this._vez || 0) + 1;
       if (!W || !H) return;
-      var formato = this._op('formato', 'simbolo') === 'completo' ? 'completo' : 'simbolo';
-      var fundo = this._op('fundo', 'azul') === 'claro' ? 'claro' : 'azul', estilo = this._op('estilo', 'volume');
+      var formato = this._op('formato', 'completo') === 'completo' ? 'completo' : 'simbolo';
+      var fundo = this._op('fundo', 'claro') === 'claro' ? 'claro' : 'azul', estilo = this._op('estilo', 'volume');
       var mexe = this._op('interacao', 'sim') !== 'nao', b = CAIXA[formato];
       this._W = W; this._H = H; this._formato = formato; this._fundo = fundo;
       this._bt.hidden = !mexe; this._bt.style.display = mexe ? '' : 'none';
@@ -311,7 +311,7 @@
     // -------------------------------------------------------------- tempo
     _acordar() {
       if (this._raf || !this._visivel || !this._modo || !this._n) return;
-      if (this._modo === 'limpa' && this._parado && !(parseFloat(this._op('repetir', '0')) > 0)) return;
+      if (this._modo === 'limpa' && this._parado && !(parseFloat(this._op('repetir', '5')) > 0)) return;
       var eu = this; this._ant = 0;
       this._raf = requestAnimationFrame(function f(t) {
         eu._raf = 0;
@@ -326,7 +326,7 @@
       if (modo === 'limpa') {
         if (this._t < .7) { this._mover(dt); this._pintar(1 - suave(.25, .65, this._t)); return true; }
         if (this._t - dt < .7) { this._g.clear(this._g.COLOR_BUFFER_BIT); }
-        var rep = parseFloat(this._op('repetir', '0'));
+        var rep = parseFloat(this._op('repetir', '5'));
         if (rep > 0) { if (this._t > rep) this.sujar(); return true; }
         this._parado = true; return false;
       }
