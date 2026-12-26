@@ -51,6 +51,7 @@ export function CadastroProfissionalForm({ regioes }: { regioes: Regiao[] }) {
           <div className="space-y-1.5">
             <Label htmlFor="telefone">Celular / WhatsApp (com DDD)</Label>
             <Input id="telefone" name="telefone" type="tel" inputMode="tel" defaultValue={v("telefone")} placeholder="41 99999-9999" required />
+            <p className="text-xs text-areia-500">A Prime Diárias envia por este WhatsApp as ofertas e os avisos dos seus serviços. Você pode parar quando quiser.</p>
             <Erro msg={e.telefone?.[0]} />
           </div>
           <div className="space-y-1.5">

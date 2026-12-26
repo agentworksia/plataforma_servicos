@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SERVICOS, MENSAGEM_WHATSAPP_POS_OBRA } from "@/lib/servicos";
+import { SERVICOS, MENSAGEM_POS_OBRA } from "@/lib/servicos";
 import {
   ACRESCIMO_FIM_DE_SEMANA,
   duracoesDisponiveis,
@@ -10,7 +10,7 @@ import {
   precoNoDia,
 } from "@/lib/pricing/tabela";
 import type { GrupoDePrecos } from "@/lib/pricing/vitrine";
-import { linkWhatsApp } from "@/lib/marca";
+import { ATENDIMENTO, linkAtendimento } from "@/lib/marca";
 import { formatBRLRedondo, formatDuracao } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -77,12 +77,12 @@ export function TabelaPrecos({ grupos }: { grupos: GrupoDePrecos[] }) {
                   <td colSpan={DURACOES_POR_HORA.length} className="py-4 pr-4 text-sm text-areia-600">
                     Somente sob análise —{" "}
                     <a
-                      href={linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA)}
+                      href={linkAtendimento(MENSAGEM_POS_OBRA)}
                       target="_blank"
                       rel="noreferrer"
                       className="font-medium text-marinho-700 underline underline-offset-2"
                     >
-                      entre em contato pelo WhatsApp
+                      entre em contato por {ATENDIMENTO.canal}
                     </a>
                   </td>
                 ) : (
@@ -107,7 +107,7 @@ export function TabelaPrecos({ grupos }: { grupos: GrupoDePrecos[] }) {
 
       <p className="mt-6 max-w-2xl text-sm leading-relaxed text-areia-500">
         Pós-obra varia demais de uma obra para outra, então não tem preço de tabela: a equipe
-        conversa com você pelo WhatsApp e passa o valor antes de cobrar qualquer coisa.
+        conversa com você por {ATENDIMENTO.canal} e passa o valor antes de cobrar qualquer coisa.
       </p>
 
       {passeios.length > 0 && (

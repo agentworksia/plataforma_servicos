@@ -7,10 +7,10 @@ import { SeletorPreco } from "@/components/seletor-preco";
 import { TabelaPrecos } from "@/components/tabela-precos";
 import { FaixaLogo } from "@/components/FaixaLogo";
 import { buttonVariants } from "@/components/ui/button";
-import { SERVICOS, MENSAGEM_WHATSAPP_POS_OBRA } from "@/lib/servicos";
+import { SERVICOS, MENSAGEM_POS_OBRA } from "@/lib/servicos";
 import { ehSobAnalise, precoMinimo } from "@/lib/pricing/tabela";
 import { agruparPorPreco, precosPorArea, type GrupoDePrecos } from "@/lib/pricing/vitrine";
-import { MARCA, linkWhatsApp } from "@/lib/marca";
+import { ATENDIMENTO, linkAtendimento, MARCA } from "@/lib/marca";
 import { SITE_URL } from "@/lib/site";
 import { formatBRLRedondo } from "@/lib/format";
 import { CIDADES_SC } from "@/lib/regioes";
@@ -64,12 +64,13 @@ const DADOS_ESTRUTURADOS = {
   logo: new URL(MARCA.logo, SITE_URL).toString(),
   image: new URL(MARCA.logo, SITE_URL).toString(),
   description: MARCA.descricaoCurta,
-  telephone: `+${MARCA.contato.whatsapp}`,
+  ...(ATENDIMENTO.whatsapp && { telephone: `+${ATENDIMENTO.whatsapp.numero}` }),
   email: MARCA.contato.email,
   areaServed: MARCA.regiao,
   contactPoint: {
     "@type": "ContactPoint",
-    telephone: `+${MARCA.contato.whatsapp}`,
+    email: MARCA.contato.email,
+    ...(ATENDIMENTO.whatsapp && { telephone: `+${ATENDIMENTO.whatsapp.numero}` }),
     contactType: "customer service",
     areaServed: "BR",
     availableLanguage: "Portuguese",
@@ -142,7 +143,7 @@ export default async function HomePage() {
           </h2>
           <p className="mt-3 max-w-2xl leading-relaxed text-areia-600">
             Clique no serviço para agendar já com ele escolhido. Os valores abaixo são os de Curitiba.
-            O pós-obra é somente sob análise: o valor sai de uma conversa pelo WhatsApp.
+            O pós-obra é somente sob análise: o valor sai de uma conversa por {ATENDIMENTO.canal}.
           </p>
 
           <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
@@ -152,7 +153,7 @@ export default async function HomePage() {
               return (
                 <li key={s.tipo}>
                   <Link
-                    href={analise ? linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA) : `/agendar?tipo=${s.tipo}`}
+                    href={analise ? linkAtendimento(MENSAGEM_POS_OBRA) : `/agendar?tipo=${s.tipo}`}
                     {...(analise ? { target: "_blank", rel: "noreferrer" } : {})}
                     className="group flex h-full flex-col overflow-hidden rounded-cartao border border-areia-200 bg-white transition-colors hover:border-marinho-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marinho-600 focus-visible:ring-offset-2"
                   >
@@ -172,7 +173,7 @@ export default async function HomePage() {
                         <p className="mt-auto pt-4 text-sm text-marinho-600">
                           Somente sob análise.{" "}
                           <span className="font-medium text-marinho-800 underline underline-offset-2">
-                            Fale no WhatsApp
+                            Peça por {ATENDIMENTO.canal}
                           </span>
                         </p>
                       ) : minimo === null ? (

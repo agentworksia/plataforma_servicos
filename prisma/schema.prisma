@@ -153,6 +153,9 @@ model User {
   // Obrigatório no cadastro desde 18/12/2026; null em quem entrou antes.
   comoConheceu ComoConheceu?
 
+  // Respondeu PARAR ao WhatsApp automático: nenhum aviso sai por lá até ela responder VOLTAR.
+  whatsappRecusadoEm DateTime?
+
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 

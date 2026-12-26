@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { payments } from "@/lib/payments";
+import { avisarRepasse } from "@/lib/whatsapp/avisos";
 
 export type PayoutState = { erro?: string; ok?: string } | undefined;
 
@@ -86,6 +87,7 @@ async function liberarUm(payoutId: string): Promise<Liberacao> {
     }),
     db.payment.updateMany({ where: { bookingId: p.bookingId }, data: { status: "LIBERADO" } }),
   ]);
+  if (resultado.status === "PAGO") await avisarRepasse(p.id);
   return { ok: true };
 }
 

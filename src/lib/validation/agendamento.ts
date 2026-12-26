@@ -1,3 +1,4 @@
+import { ATENDIMENTO } from "@/lib/marca";
 import { z } from "zod";
 import { DURACOES, duracoesDisponiveis, ehSobAnalise } from "@/lib/pricing/tabela";
 import { horarioPermitido, MENSAGEM_HORARIO } from "@/lib/horarios";
@@ -51,7 +52,7 @@ export const agendamentoSchema = z
       .transform((v) => (v ? v : undefined)),
   })
   .refine((d) => !ehSobAnalise(d.tipoServico), {
-    error: "Esse serviço é só sob análise. Fale com a gente pelo WhatsApp para receber o valor.",
+    error: `Esse serviço é só sob análise. Fale com a gente por ${ATENDIMENTO.canal} para receber o valor.`,
     path: ["tipoServico"],
   })
   .refine(

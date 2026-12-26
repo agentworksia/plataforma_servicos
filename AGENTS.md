@@ -310,6 +310,20 @@ Regras de negócio que não são óbvias pelo código:
   dias finais do acesso. As notificações do Asaas estão desligadas e `checkoutUrl`/`pixCopiaCola`
   guardavam para sempre a fatura do primeiro mês. Hoje esses campos só têm fatura em aberto: pagar
   ou cancelar os zera. Ela recebe e-mail quando a fatura aparece, na véspera e no fim do acesso.
+- **WhatsApp automático** (`lib/whatsapp`, direto na Cloud API da Meta, número (41) 99136-0162). Catorze
+  modelos em `modelos.ts`; `preparar`, no cron, registra o número e cadastra os que faltam de hora
+  em hora até a Meta aprovar. **Texto aprovado não se edita no código**: use nome novo. O e-mail
+  continua saindo junto. `Setting.WHATSAPP_ENVIO` manda: `desligado` (padrão), `ligado` ou um
+  celular, e aí só ele recebe. Ninguém lê o número: quem escreve recebe uma resposta por dia
+  (`api/webhooks/whatsapp`), e PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+- **Os administradores não têm telefone no cadastro**: os celulares deles ficam em `Setting.WHATSAPP_ADMINS`,
+  separados por vírgula.
+- **Serviço que sai da agenda avisa a profissional** (`avisarServicoRetirado`, WhatsApp e e-mail): cliente
+  cancelou, não pagou no prazo, série encerrada ou admin trocou a profissional.
+- **Endereço completo só sai em `prof_servico_confirmado`**, com o serviço aceito e pago. Oferta e
+  designação mostram bairro e cidade. O admin vê o endereço em `/admin/agendamentos`.
+- **O contato com pessoas sai de `ATENDIMENTO`** (`lib/marca.ts`): e-mail enquanto não houver um
+  segundo número. Quando houver, preencha `WHATSAPP_ATENDIMENTO` e todas as telas mudam.
 - **A plataforma não abre subconta Asaas** (desde 03/12/2026). O Asaas cobra **R$ 12,90 por
   conta criada** — confirmado no extrato, duas cobranças em 28 e 29/11/2026 — e, desde que o
   repasse sai por Pix na chave pessoal dela, a subconta não tinha uso nenhum no fluxo de
@@ -367,7 +381,7 @@ Regras de negócio que não são óbvias pelo código:
   se não estiver disponível no horário, a fila normal assume.
 - **Pós-obra é somente sob análise** (desde 18/12/2026). Sem preço de tabela (`TABELA_BASE.POS_OBRA`
   vazio) e sem agendamento pelo site: `SOB_ANALISE` em `lib/pricing/tabela.ts` faz o `/agendar`
-  trocar o formulário pelo contato no WhatsApp (com o roteiro de `ROTEIRO_POS_OBRA`), a capa
+  trocar o formulário pelo contato com a equipe (com o roteiro de `ROTEIRO_POS_OBRA`), a capa
   mostra "somente sob análise", e o schema de agendamento **recusa** o tipo — esconder o botão
   não basta. `Booking.detalhesPosObra` e `Address.metragem` ficam só para os serviços antigos.
   As `PricingRule` de pós-obra que já estão no banco não são lidas por ninguém; `npm run db:precos`

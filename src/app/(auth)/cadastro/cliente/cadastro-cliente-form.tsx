@@ -37,7 +37,7 @@ export function CadastroClienteForm() {
       <div className="space-y-1.5">
         <Label htmlFor="telefone">Celular / WhatsApp (com DDD)</Label>
         <Input id="telefone" name="telefone" type="tel" defaultValue={v("telefone")} autoComplete="tel" inputMode="tel" placeholder="41 99999-9999" required />
-        <p className="text-xs text-areia-500">É por aqui que avisamos sobre o seu agendamento.</p>
+        <p className="text-xs text-areia-500">A Prime Diárias envia por este WhatsApp os avisos do seu agendamento. Você pode parar quando quiser.</p>
         <Erro msg={e.telefone?.[0]} />
       </div>
 

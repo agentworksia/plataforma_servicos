@@ -62,6 +62,15 @@ const serverSchema = z.object({
   /** Protege /api/cron/*. A Vercel manda no header Authorization: Bearer <valor>. */
   CRON_SECRET: z.string().optional(),
 
+  // WhatsApp automático (Meta Cloud API). Sem token e ID do número, nada é enviado.
+  WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  /** Seis dígitos da verificação em duas etapas do número. */
+  WHATSAPP_PIN: z.string().optional(),
+
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
 });
 

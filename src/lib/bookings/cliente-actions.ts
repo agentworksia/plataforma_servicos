@@ -5,10 +5,11 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
-import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
+import { avisarAdminsDoBooking, avisarServicoRetirado } from "@/lib/email/notificacoes";
 import { payments } from "@/lib/payments";
 import { confirmarPagamentoDeServico } from "@/lib/bookings/cobranca";
 import { cancelarComPolitica, HORAS_MINIMAS_PARA_CANCELAR, situacaoDoCancelamento } from "@/lib/bookings/cancelamento";
+import { avisarCancelamento, situacaoDoValor } from "@/lib/whatsapp/avisos";
 
 export type BookingClienteState = { erro?: string } | undefined;
 
@@ -27,7 +28,7 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
 
   const b = await db.booking.findFirst({
     where: { id: bookingId, clientId },
-    select: { id: true, status: true, data: true, inicioMin: true, payment: { select: { id: true, status: true, providerId: true, valor: true } } },
+    select: { id: true, status: true, data: true, inicioMin: true, professionalId: true, payment: { select: { id: true, status: true, providerId: true, valor: true } } },
   });
   if (!b) return { erro: "Agendamento não encontrado." };
   if (!["AGUARDANDO_PROFISSIONAL", "AGUARDANDO_PAGAMENTO", "AGENDADO"].includes(b.status)) {
@@ -81,6 +82,9 @@ export async function cancelarAgendamento(_prev: BookingClienteState, formData: 
               ? "Cancelado pela cliente dentro do prazo — <strong>o Asaas recusou a devolução</strong>. O site vai tentar de novo de hora em hora."
               : "Cancelado pela cliente dentro do prazo — não havia pagamento a devolver.",
   );
+
+  if (b.professionalId) await avisarServicoRetirado(bookingId, b.professionalId, "a cliente cancelou o serviço");
+  await avisarCancelamento(bookingId, situacaoDoValor(b.payment?.status === "PAGO_RETIDO", estorno));
 
   revalidatePath(`/cliente/agendamentos/${bookingId}`);
   revalidatePath("/cliente");

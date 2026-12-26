@@ -5,7 +5,7 @@ import Image from "next/image";
 import { criarAgendamento } from "@/lib/bookings/actions";
 import type { FormState } from "@/lib/auth/actions";
 import { RECORRENCIAS } from "@/lib/validation/agendamento";
-import { SERVICOS, ROTEIRO_POS_OBRA, MENSAGEM_WHATSAPP_POS_OBRA, servicoPorTipo } from "@/lib/servicos";
+import { SERVICOS, ROTEIRO_POS_OBRA, MENSAGEM_POS_OBRA, servicoPorTipo } from "@/lib/servicos";
 import {
   ACRESCIMO_FIM_DE_SEMANA,
   duracoesDisponiveis,
@@ -18,7 +18,7 @@ import {
 import { horariosPermitidos, MENSAGEM_HORARIO } from "@/lib/horarios";
 import { formatBRLRedondo, formatDuracao, formatNota, horaParaMinutos, minutosParaHora } from "@/lib/format";
 import type { AreaComPrecos } from "@/lib/pricing/vitrine";
-import { linkWhatsApp, MARCA } from "@/lib/marca";
+import { ATENDIMENTO, linkAtendimento } from "@/lib/marca";
 import { buttonVariants } from "@/components/ui/button";
 import { areaDoEndereco, CIDADES_PR, CIDADES_SC } from "@/lib/regioes";
 import { Button } from "@/components/ui/button";
@@ -212,12 +212,12 @@ export function AgendarForm({
           <Secao titulo="Somente sob análise">
             <p className="text-sm leading-relaxed text-areia-600">
               Pós-obra varia demais de um imóvel para outro, então não tem preço de tabela nem
-              agendamento pelo site. Fale com a gente pelo WhatsApp: a equipe entende a obra e
+              agendamento pelo site. Fale com a gente por {ATENDIMENTO.canal}: a equipe entende a obra e
               passa o valor antes de qualquer cobrança.
             </p>
 
             <div className="rounded-botao border border-marinho-200 bg-marinho-50 p-4">
-              <p className="text-sm font-medium text-marinho-900">Para agilizar, conte na conversa:</p>
+              <p className="text-sm font-medium text-marinho-900">Para agilizar, conte na mensagem:</p>
               <ul className="mt-2 space-y-1">
                 {ROTEIRO_POS_OBRA.map((item) => (
                   <li key={item} className="flex gap-2 text-sm leading-relaxed text-marinho-800">
@@ -231,14 +231,14 @@ export function AgendarForm({
             </div>
 
             <a
-              href={linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA)}
+              href={linkAtendimento(MENSAGEM_POS_OBRA)}
               target="_blank"
               rel="noreferrer"
               className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto")}
             >
-              Entrar em contato pelo WhatsApp
+              Pedir orçamento por {ATENDIMENTO.canal}
             </a>
-            <p className="text-xs text-areia-500">{MARCA.contato.whatsappExibicao}</p>
+            <p className="text-xs text-areia-500">{ATENDIMENTO.endereco}</p>
           </Secao>
         ) : (
           <>
@@ -517,7 +517,7 @@ export function AgendarForm({
             </p>
             <p className="mt-1 text-xs text-areia-500">
               {sobAnalise
-                ? "O valor sai depois de a equipe entender a obra, pelo WhatsApp."
+                ? `O valor sai depois de a equipe entender a obra, por ${ATENDIMENTO.canal}.`
                 : total === null
                   ? `Não temos esse serviço em ${cidadeEscolhida || "Curitiba"} no momento.`
                   : cidadeEscolhida
@@ -539,12 +539,12 @@ export function AgendarForm({
 
             {sobAnalise ? (
               <a
-                href={linkWhatsApp(MENSAGEM_WHATSAPP_POS_OBRA)}
+                href={linkAtendimento(MENSAGEM_POS_OBRA)}
                 target="_blank"
                 rel="noreferrer"
                 className={cn(buttonVariants({ size: "lg" }), "mt-5 w-full")}
               >
-                Falar pelo WhatsApp
+                Falar por {ATENDIMENTO.canal}
               </a>
             ) : (
               <>

@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
 import { FUSO } from "@/lib/format";
 import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
+import { avisarConclusao } from "@/lib/whatsapp/avisos";
 import type { PaymentStatus } from "@/generated/prisma/enums";
 
 export type ServicoState = { erro?: string } | undefined;
@@ -103,6 +104,7 @@ export async function concluirServico(_prev: ServicoState, formData: FormData): 
         ]),
   ]);
   await avisarAdminsDoBooking(bookingId, "CONCLUIDO", "O repasse entrou na fila de pagamento.");
+  await avisarConclusao(bookingId);
 
   revalidatePath(`/profissional/servicos/${bookingId}`);
   revalidatePath("/profissional");

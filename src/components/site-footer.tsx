@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MARCA, linkWhatsApp } from "@/lib/marca";
+import { ATENDIMENTO, linkAtendimento, MARCA } from "@/lib/marca";
 import { Simbolo } from "@/components/marca";
 
 const LINKS = [
@@ -29,14 +29,16 @@ export function SiteFooter() {
               tinha a quem perguntar — e a política de privacidade prometia "canais de
               contato" que não existiam em tela nenhuma. */}
           <div className="mt-4 space-y-1 text-sm">
-            <a
-              href={linkWhatsApp("Olá! Vim pelo site da Prime Diárias.")}
-              target="_blank"
-              rel="noreferrer"
-              className="block text-marinho-700 hover:underline"
-            >
-              WhatsApp {MARCA.contato.whatsappExibicao}
-            </a>
+            {ATENDIMENTO.whatsapp && (
+              <a
+                href={linkAtendimento("Olá! Vim pelo site da Prime Diárias.")}
+                target="_blank"
+                rel="noreferrer"
+                className="block text-marinho-700 hover:underline"
+              >
+                WhatsApp {ATENDIMENTO.whatsapp.exibicao}
+              </a>
+            )}
             <a href={`mailto:${MARCA.contato.email}`} className="block text-marinho-700 hover:underline">
               {MARCA.contato.email}
             </a>

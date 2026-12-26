@@ -7,7 +7,7 @@ export default function PrivacidadePage() {
   return (
     <article className="space-y-4 text-areia-700">
       <h1 className="titulo text-3xl text-marinho-900">Política de Privacidade</h1>
-      <p className="text-sm text-areia-500">Última atualização: 18 de dezembro de 2026.</p>
+      <p className="text-sm text-areia-500">Última atualização: 22 de dezembro de 2026.</p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Dados que coletamos</h2>
       <p>
@@ -59,7 +59,12 @@ export default function PrivacidadePage() {
         A plataforma <strong>não vende dados</strong> e não os usa para publicidade. Compartilhamos o
         mínimo necessário com fornecedores que operam a infraestrutura, todos atuando como operadores de
         dados: a instituição de pagamento (dados de identificação, para emitir cobranças e executar o
-        repasse Pix), o provedor de hospedagem e banco de dados, e o provedor de e-mail transacional.
+        repasse Pix), o provedor de hospedagem e banco de dados, o provedor de e-mail transacional e a Meta, que entrega
+        os avisos por WhatsApp.
+      </p>
+      <p>
+        Pelo WhatsApp enviamos só avisos sobre os seus serviços, pagamentos e cadastro. Para não receber
+        mais, responda PARAR a qualquer aviso; os e-mails continuam.
       </p>
       <p>
         Dados de cartão de crédito <strong>não passam pelos nossos servidores</strong>: o pagamento com
@@ -67,7 +72,8 @@ export default function PrivacidadePage() {
       </p>
       <p>
         A cliente vê o nome e a foto de perfil da profissional designada. A profissional vê o endereço do
-        serviço apenas depois de aceitar o atendimento — nos avisos por e-mail aparecem só bairro e cidade.
+        serviço apenas depois de aceitar o atendimento — nas ofertas aparecem só bairro e cidade. Com o
+        serviço pago, ela recebe o endereço completo também pelo WhatsApp.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Documentos e acesso</h2>

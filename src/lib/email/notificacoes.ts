@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
+import { enviarAosAdmins, enviarModelo } from "@/lib/whatsapp";
+import { CONTATO, nomeCurto, servico } from "@/lib/whatsapp/avisos";
 import { LABEL_METODO, LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
 import { formatBRL, formatData, formatDuracao, formatInstante, minutosParaHora } from "@/lib/format";
 
@@ -90,7 +92,7 @@ export async function avisarOfertaNova(offerId: string): Promise<void> {
       select: {
         expiraEm: true,
         abrangeSerie: true,
-        professional: { select: { user: { select: { name: true, email: true } } } },
+        professional: { select: { user: { select: { ...CONTATO, email: true } } } },
         booking: {
           select: {
             tipoServico: true,
@@ -106,6 +108,16 @@ export async function avisarOfertaNova(offerId: string): Promise<void> {
     });
     if (!oferta?.professional.user.email) return;
     const b = oferta.booking;
+    const prof = oferta.professional.user;
+    // Antes do e-mail: se ele falhar, o catch encerra a função.
+    await enviarModelo(prof, "prof_nova_oferta", [
+      nomeCurto(prof.name),
+      servico(b.tipoServico),
+      `${b.address.bairro}, ${b.address.cidade}`,
+      formatData(b.data),
+      formatBRL(b.repasseProfissional),
+      formatInstante(oferta.expiraEm),
+    ]);
 
     const serie = oferta.abrangeSerie
       ? `<p>Esta oferta é da <strong>série inteira</strong>: aceitando, as próximas datas também ficam reservadas para você.</p>`
@@ -152,10 +164,20 @@ export async function avisarDesignacao(bookingId: string): Promise<void> {
         repasseProfissional: true,
         recusaAte: true,
         address: { select: { bairro: true, cidade: true } },
-        professional: { select: { user: { select: { name: true, email: true } } } },
+        professional: { select: { user: { select: { ...CONTATO, email: true } } } },
       },
     });
     if (!b?.professional?.user.email) return;
+    if (b.recusaAte) {
+      const prof = b.professional.user;
+      await enviarModelo(prof, "prof_servico_designado", [
+        nomeCurto(prof.name),
+        servico(b.tipoServico),
+        `${b.address.bairro}, ${b.address.cidade}`,
+        formatData(b.data),
+        formatInstante(b.recusaAte),
+      ]);
+    }
 
     const prazo = b.recusaAte
       ? `<p>Se você <strong>não puder atender</strong>, recuse até <strong>${formatInstante(b.recusaAte)}</strong> — a cliente já pagou, e quanto antes você avisar, mais tempo temos para encontrar outra profissional. Recusar não prejudica você em nada.</p>`
@@ -196,7 +218,7 @@ export async function avisarCobrancaACliente(bookingId: string, momento: "NOVA" 
         pagamentoExpiraEm: true,
         metodoPagamento: true,
         address: { select: { bairro: true, cidade: true } },
-        client: { select: { user: { select: { name: true, email: true } } } },
+        client: { select: { user: { select: { ...CONTATO, email: true } } } },
       },
     });
     if (!b?.client.user.email || !b.pagamentoExpiraEm) return;
@@ -204,6 +226,10 @@ export async function avisarCobrancaACliente(bookingId: string, momento: "NOVA" 
     const nome = primeiroNome(b.client.user.name);
     const prazo = formatInstante(b.pagamentoExpiraEm);
     const nova = momento === "NOVA";
+    const cliente = b.client.user;
+    const comuns = [nomeCurto(cliente.name), servico(b.tipoServico), formatData(b.data)];
+    if (nova) await enviarModelo(cliente, "cliente_pagar_servico", [...comuns, formatBRL(b.valorTotal), prazo]);
+    else await enviarModelo(cliente, "cliente_prazo_acabando", [...comuns, prazo]);
     await enviar(
       b.client.user.email,
       nova
@@ -226,6 +252,53 @@ ${tabelaDoServico(b, linha("Valor", `<strong>${formatBRL(b.valorTotal)}</strong>
   }
 }
 
+/**
+ * Serviço que saiu da agenda de uma profissional que já tinha aceitado. Sem isto ela só saberia
+ * abrindo o painel, e poderia ir até a casa da cliente. Recebe o id dela porque o agendamento
+ * pode já estar sem profissional, ou com outra.
+ */
+export async function avisarServicoRetirado(bookingId: string, professionalId: string, motivo: string): Promise<void> {
+  if (!podeEnviar()) return;
+  try {
+    const [b, p] = await Promise.all([
+      db.booking.findUnique({
+        where: { id: bookingId },
+        select: {
+          tipoServico: true,
+          data: true,
+          inicioMin: true,
+          duracaoMinutos: true,
+          address: { select: { bairro: true, cidade: true } },
+        },
+      }),
+      db.professionalProfile.findUnique({
+        where: { id: professionalId },
+        select: { user: { select: { ...CONTATO, email: true } } },
+      }),
+    ]);
+    if (!b || !p) return;
+    await enviarModelo(p.user, "prof_servico_retirado", [
+      nomeCurto(p.user.name),
+      servico(b.tipoServico),
+      `${b.address.bairro}, ${b.address.cidade}`,
+      formatData(b.data),
+      minutosParaHora(b.inicioMin),
+      motivo,
+    ]);
+    await enviar(
+      p.user.email,
+      `Serviço fora da sua agenda: ${formatData(b.data)}, ${minutosParaHora(b.inicioMin)}`,
+      layout(
+        `<p>${primeiroNome(p.user.name)}, este serviço saiu da sua agenda. <strong>Não é preciso ir ao endereço.</strong></p>
+${tabelaDoServico(b, linha("Motivo", esc(motivo)))}`,
+        { texto: "Ver minha agenda", url: painel() },
+      ),
+    );
+  } catch (err) {
+    console.error("[aviso] serviço retirado falhou", bookingId, err);
+  }
+}
+
 /** Mensalidade da profissional: fatura do próximo mês, véspera do fim do acesso e fim dele. */
 export async function avisarRenovacao(assinaturaId: string, momento: "NOVA" | "VESPERA" | "ENCERRADO"): Promise<void> {
   if (!podeEnviar()) return;
@@ -235,12 +308,17 @@ export async function avisarRenovacao(assinaturaId: string, momento: "NOVA" | "V
       select: {
         valorCentavos: true,
         ativaAte: true,
-        professional: { select: { user: { select: { name: true, email: true } } } },
+        professional: { select: { user: { select: { ...CONTATO, email: true } } } },
       },
     });
     if (!a?.ativaAte) return;
 
     const ate = formatInstante(a.ativaAte);
+    await enviarModelo(a.professional.user, "prof_mensalidade_aberta", [
+      nomeCurto(a.professional.user.name),
+      formatBRL(a.valorCentavos),
+      momento === "ENCERRADO" ? `terminou em ${ate}` : `vai até ${ate}`,
+    ]);
     const texto = {
       NOVA: {
         assunto: `Sua mensalidade está disponível: pague até ${ate}`,
@@ -305,10 +383,6 @@ export async function avisarAdminsDoBooking(
 ): Promise<void> {
   if (!podeEnviar()) return;
   try {
-    const admins = await db.user.findMany({ where: { role: "ADMIN" }, select: { email: true } });
-    const para = admins.map((a) => a.email).filter(Boolean);
-    if (para.length === 0) return;
-
     const b = await db.booking.findUnique({
       where: { id: bookingId },
       select: {
@@ -328,6 +402,19 @@ export async function avisarAdminsDoBooking(
       },
     });
     if (!b) return;
+
+    await enviarAosAdmins("admin_agendamento", [
+      TITULO_EVENTO[evento],
+      servico(b.tipoServico),
+      `${b.address.bairro}, ${b.address.cidade}`,
+      `${formatData(b.data)} às ${minutosParaHora(b.inicioMin)}`,
+      nomeCurto(b.client.user.name),
+      b.professional ? nomeCurto(b.professional.user.name) : "nenhuma",
+    ]);
+
+    const admins = await db.user.findMany({ where: { role: "ADMIN" }, select: { email: true } });
+    const para = admins.map((a) => a.email).filter(Boolean);
+    if (para.length === 0) return;
 
     const extras = [
       linha("Status", STATUS_BOOKING[b.status].label),

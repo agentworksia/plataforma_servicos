@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth/dal";
 import { atribuirProximaDaFila } from "@/lib/matching";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
 import { estornarPagamento } from "@/lib/bookings/estorno";
-import { avisarDesignacao } from "@/lib/email/notificacoes";
+import { avisarDesignacao, avisarServicoRetirado } from "@/lib/email/notificacoes";
 import { HORAS_PARA_RECUSAR, prazoDeRecusa } from "@/lib/bookings/designacao";
 import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
 import type { BookingStatus } from "@/generated/prisma/enums";
@@ -103,6 +103,9 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
 
   // Atribuir à mão não passa pela oferta, então não havia nada que avisasse a
   // profissional: ela só veria o serviço se abrisse o painel por conta própria.
+  if (dados.professionalId) {
+    await avisarServicoRetirado(bookingId, dados.professionalId, "o serviço passou para outra profissional");
+  }
   await avisarDesignacao(bookingId);
 
   revalidatePath("/admin/agendamentos");

@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { payments } from "@/lib/payments";
 import { exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
-import { avisarCobrancaACliente } from "@/lib/email/notificacoes";
+import { avisarCobrancaACliente, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { avisarNovaProfissional, avisarPagamentoConfirmado } from "@/lib/whatsapp/avisos";
 
 /** Horas que a cliente tem para pagar depois que a profissional aceita. */
 export const HORAS_PARA_PAGAR = 12;
@@ -47,6 +48,7 @@ export async function criarCobrancaDoAceite(bookingId: string): Promise<void> {
         where: { id: booking.id },
         data: { status: "AGENDADO", pagamentoExpiraEm: null },
       });
+      await avisarNovaProfissional(booking.id);
     }
     return;
   }
@@ -160,6 +162,7 @@ export async function confirmarPagamentoDeServico(providerId: string): Promise<v
         where: { id: pagamento.bookingId },
         data: { status: "AGENDADO", pagamentoExpiraEm: null },
       });
+      await avisarPagamentoConfirmado(pagamento.bookingId);
     }
     return;
   }
@@ -181,7 +184,7 @@ export async function confirmarPagamentoDeServico(providerId: string): Promise<v
 export async function liberarAceitesNaoPagos(): Promise<number> {
   const vencidos = await db.booking.findMany({
     where: { status: "AGUARDANDO_PAGAMENTO", pagamentoExpiraEm: { lt: new Date() } },
-    select: { id: true, payment: { select: { id: true, providerId: true } } },
+    select: { id: true, professionalId: true, payment: { select: { id: true, providerId: true } } },
   });
 
   let liberados = 0;
@@ -217,6 +220,7 @@ export async function liberarAceitesNaoPagos(): Promise<number> {
       }),
     ]);
     liberados++;
+    if (b.professionalId) await avisarServicoRetirado(b.id, b.professionalId, "a cliente não pagou no prazo");
     const { passarParaProxima } = await import("@/lib/matching/serie");
     await passarParaProxima(b.id).catch((err) =>
       console.error("[cobranca] refila após prazo vencido falhou", err),
