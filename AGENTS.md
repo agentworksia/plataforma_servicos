@@ -220,6 +220,11 @@ Regras de negócio que não são óbvias pelo código:
   (`RECEIVED`), quando o dinheiro entra. O repasse sai antes disso, com o saldo da plataforma. Por
   isso `confirmarPagamentoDeServico` só sai de `PENDENTE`/`FALHOU`. A cobrança segue
   `Booking.metodoPagamento`; o cartão é digitado na fatura do Asaas, nunca aqui.
+- **A cliente cancela sozinha até 12 h antes** (`HORAS_MINIMAS_PARA_CANCELAR`), inclusive aguardando
+  pagamento: aí a cobrança é removida no Asaas antes. O reembolso integral segue nas 24 h dos termos.
+- **Pix e cartão podem ser trocados na hora de pagar** (`trocarMetodo`, `PUT /payments/{id}`), na diária e
+  na mensalidade, mantendo a mesma cobrança. A cobrança automática mensal no cartão **não é garantida**: a
+  documentação só a descreve quando o cartão é enviado pela API, e aqui ele é digitado na fatura.
 - **Estorno e remoção de cobrança são coisas diferentes, e o provedor não aceita a troca.**
   `reembolsar` (`POST /payments/{id}/refund`) só vale para cobrança **recebida**;
   `cancelarCobranca` (`DELETE /payments/{id}`) só vale para **pendente ou vencida**, e não
@@ -282,7 +287,9 @@ Regras de negócio que não são óbvias pelo código:
   `MAX_ARQUIVO_BYTES` acompanha. Ao mudar o que o cadastro pede, termos e privacidade mudam junto.
 - **Mensalidade da profissional** (`lib/assinaturas/planos.ts`, fonte única dos valores):
   R$ 17,99/mês, ou R$ 14,99 × 12 no anual. O anual é **uma compra parcelada** (`criarParcelamento`),
-  não assinatura: a primeira parcela confirmada libera os 12 meses de uma vez. Ele **só aceita cartão** — parcelar é coisa de
+  não assinatura: a primeira parcela confirmada libera os 12 meses de uma vez. Também pode ser pago
+  **à vista** (R$ 179,88, `parcelas: 1`): aí o `providerId` da assinatura é o da própria cobrança (`pay_…`),
+  e o webhook a reconhece por ele, porque o evento vem sem `subscription` nem `installment`. Ele **só aceita cartão** — parcelar é coisa de
   cartão; no Pix as 12 vezes seriam 12 cobranças avulsas. `Plano.metodos` manda, e a server
   action valida contra ele, não só a tela. Sem plano em dia a profissional não entra na fila, a
   partir da data em `Setting.ASSINATURA_COBRANCA_INICIO` — **em vigor desde 25/11/2026**; o

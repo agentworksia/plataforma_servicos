@@ -3,6 +3,16 @@ import { db } from "@/lib/db";
 import { estornarPagamento, type ResultadoEstorno } from "@/lib/bookings/estorno";
 import { instanteDoServico } from "@/lib/format";
 
+/** Até quantas horas antes do serviço a cliente cancela sozinha. O reembolso tem prazo próprio. */
+export const HORAS_MINIMAS_PARA_CANCELAR = 12;
+
+export function situacaoDoCancelamento(data: Date, inicioMin: number, prazoSemCustoHoras: number, agora = new Date()) {
+  const inicio = instanteDoServico(data, inicioMin).getTime();
+  const limite = new Date(inicio - HORAS_MINIMAS_PARA_CANCELAR * 3_600_000);
+  const limiteSemCusto = new Date(inicio - prazoSemCustoHoras * 3_600_000);
+  return { limite, limiteSemCusto, aberto: agora < limite, semCusto: agora < limiteSemCusto };
+}
+
 export type PagamentoParaCancelar = {
   id: string;
   status: string;

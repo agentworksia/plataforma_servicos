@@ -4,7 +4,7 @@ import { env } from "@/lib/env";
 import { payments } from "@/lib/payments";
 import { getSetting } from "@/lib/settings";
 import { avisarRenovacao } from "@/lib/email/notificacoes";
-import { PLANOS, RENOVACAO_DIAS } from "./planos";
+import { PLANOS, RENOVACAO_DIAS, totalDoPlano } from "./planos";
 import type { PaymentMethod, PlanoAssinatura } from "@/generated/prisma/enums";
 
 export * from "./planos";
@@ -49,6 +49,7 @@ export async function contratarPlano(
   professionalId: string,
   plano: PlanoAssinatura,
   metodo: PaymentMethod,
+  aVista = false,
 ): Promise<{ checkoutUrl?: string; pixCopiaCola?: string }> {
   const perfil = await db.professionalProfile.findUnique({
     where: { id: professionalId },
@@ -57,6 +58,9 @@ export async function contratarPlano(
   if (!perfil) throw new Error("Perfil não encontrado.");
 
   const config = PLANOS[plano];
+  // À vista só existe no plano anual: o mensal já é uma cobrança por mês.
+  const parcelas = config.parcelas && aVista ? 1 : config.parcelas;
+  const valorCentavos = parcelas === 1 ? totalDoPlano(config) : config.valorCentavos;
   const primeiroVencimento = new Date();
   const anterior = await db.assinatura.findUnique({
     where: { professionalId },
@@ -69,7 +73,7 @@ export async function contratarPlano(
       professionalId,
       plano,
       metodo,
-      valorCentavos: config.valorCentavos,
+      valorCentavos,
       status: "PENDENTE",
     },
     // O plano só troca depois que a cobrança nova existe: se o provedor falhar, o atual segue.
@@ -82,18 +86,18 @@ export async function contratarPlano(
     email: perfil.user.email,
     documento: perfil.cpf ?? undefined,
   };
-  const criada = config.parcelas
+  const criada = parcelas
     ? await payments.criarParcelamento({
         assinaturaId: assinatura.id,
-        valorParcelaCentavos: config.valorCentavos,
-        parcelas: config.parcelas,
+        valorParcelaCentavos: valorCentavos,
+        parcelas,
         descricao,
         pagador,
         vencimento: primeiroVencimento,
       })
     : await payments.criarAssinatura({
         assinaturaId: assinatura.id,
-        valorCentavos: config.valorCentavos,
+        valorCentavos,
         metodo,
         descricao,
         pagador,
@@ -105,7 +109,7 @@ export async function contratarPlano(
     data: {
       plano,
       metodo,
-      valorCentavos: config.valorCentavos,
+      valorCentavos,
       status: "PENDENTE",
       canceladaEm: null,
       provider: criada.provider,
@@ -130,6 +134,34 @@ async function encerrarNoProvedor(plano: PlanoAssinatura, providerId: string): P
   } catch (err) {
     console.error("[assinatura] provedor recusou o cancelamento", err);
   }
+}
+
+/**
+ * Troca Pix por cartão (ou o contrário) no plano mensal, mantendo a assinatura e a fatura em
+ * aberto. Contratar de novo só para isso geraria mais uma cobrança com vencimento hoje.
+ */
+export async function trocarMetodoDaMensalidade(professionalId: string, metodo: PaymentMethod): Promise<void> {
+  const a = await db.assinatura.findUnique({ where: { professionalId } });
+  if (!a?.providerId || a.plano !== "MENSAL" || a.status === "CANCELADA") {
+    throw new Error("Não há mensalidade ativa para trocar.");
+  }
+  const agora = new Date();
+  await payments.trocarMetodoAssinatura(a.providerId, metodo);
+  const fatura = await payments.faturaAberta(a.providerId, a.ativaAte && a.ativaAte > agora ? a.ativaAte : agora);
+  // A documentação do Asaas não garante que a troca alcance a fatura já emitida.
+  const forma = fatura
+    ? await payments.trocarMetodo({
+        providerId: fatura.providerId,
+        metodo,
+        valorCentavos: fatura.valorCentavos,
+        vencimento: fatura.vencimento > agora ? fatura.vencimento : agora,
+      })
+    : null;
+  await db.assinatura.updateMany({
+    // `ativaAte` no filtro: se o pagamento entrou no meio, esta fatura já era.
+    where: { id: a.id, providerId: a.providerId, ativaAte: a.ativaAte },
+    data: { metodo, checkoutUrl: forma?.checkoutUrl ?? null, pixCopiaCola: forma?.pixCopiaCola ?? null },
+  });
 }
 
 export async function cancelarPlano(professionalId: string): Promise<void> {

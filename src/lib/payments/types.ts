@@ -64,7 +64,7 @@ export type AssinaturaInput = {
   primeiroVencimento: Date;
 };
 
-/** Compra única dividida no cartão: a cliente autoriza uma vez e o banco divide a fatura. */
+/** Compra única no cartão, autorizada uma vez. `parcelas: 1` é à vista. */
 export type ParcelamentoInput = {
   assinaturaId: string;
   valorParcelaCentavos: number;
@@ -73,6 +73,11 @@ export type ParcelamentoInput = {
   pagador: { nome: string; email: string; documento?: string };
   vencimento: Date;
 };
+
+/** Onde pagar depois de trocar a forma de pagamento de uma cobrança em aberto. */
+export type FormaTrocada = { checkoutUrl?: string; pixCopiaCola?: string };
+
+export type TrocarMetodoInput = { providerId: string; metodo: PaymentMethod; valorCentavos: number; vencimento: Date };
 
 export type AssinaturaCriada = {
   provider: string;
@@ -112,11 +117,15 @@ export interface PaymentProvider {
    * estorno só aceita cobrança recebida, remoção só aceita pendente ou vencida.
    */
   cancelarCobranca(providerId: string): Promise<void>;
+  /** Muda Pix/cartão de uma cobrança ainda não paga, mantendo o mesmo id. Lança se já foi paga. */
+  trocarMetodo(input: TrocarMetodoInput): Promise<FormaTrocada>;
   liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado>;
   /** Estado atual de um repasse já enviado. O Pix pode sair "processando" e liquidar depois. */
   consultarRepasse(providerId: string): Promise<"PAGO" | "PENDENTE" | "FALHOU">;
   criarAssinatura(input: AssinaturaInput): Promise<AssinaturaCriada>;
   cancelarAssinatura(providerId: string): Promise<void>;
+  /** Muda a forma de pagamento das próximas mensalidades, sem criar cobrança nova. */
+  trocarMetodoAssinatura(providerId: string, metodo: PaymentMethod): Promise<void>;
   /**
    * Fatura em aberto que vence mais perto de `perto`, ou `null` se não há nenhuma. Pela data, e
    * não "a primeira": pode sobrar fatura velha de um mês sem uso. E nunca pela fatura do mês

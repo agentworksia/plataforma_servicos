@@ -5,7 +5,9 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatDuracao, formatData, formatInstante, formatBRL, minutosParaHora } from "@/lib/format";
 import { LABEL_METODO, LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
-import { avaliarServico, cancelarAgendamento } from "@/lib/bookings/cliente-actions";
+import { avaliarServico, cancelarAgendamento, trocarFormaDePagamento } from "@/lib/bookings/cliente-actions";
+import { HORAS_MINIMAS_PARA_CANCELAR, situacaoDoCancelamento } from "@/lib/bookings/cancelamento";
+import { getSettingNumber } from "@/lib/settings";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -57,7 +59,13 @@ export default async function AgendamentoDetalhePage({ params }: { params: Promi
   if (!b) notFound();
 
   const st = STATUS_BOOKING[b.status];
-  const podeCancelar = b.status === "AGUARDANDO_PROFISSIONAL" || b.status === "AGENDADO";
+  const cancelavel = ["AGUARDANDO_PROFISSIONAL", "AGUARDANDO_PAGAMENTO", "AGENDADO"].includes(b.status);
+  const cancelamento = situacaoDoCancelamento(
+    b.data,
+    b.inicioMin,
+    await getSettingNumber("PRAZO_CANCELAMENTO_SEM_CUSTO_HORAS", 24),
+  );
+  const pago = b.payment?.status === "PAGO_RETIDO";
   const podeAvaliar = b.status === "CONCLUIDO" && !b.review;
 
   return (
@@ -131,7 +139,7 @@ export default async function AgendamentoDetalhePage({ params }: { params: Promi
               rel="noopener noreferrer"
               className={cn(buttonVariants(), "w-full sm:w-auto")}
             >
-              Pagar {formatBRL(b.valorTotal)}
+              Pagar {formatBRL(b.valorTotal)} {b.payment.metodo === "CARTAO" ? "com cartão de crédito" : "com Pix"}
             </a>
             {b.pagamentoExpiraEm && (
               <p className="text-sm text-areia-600">
@@ -147,6 +155,19 @@ export default async function AgendamentoDetalhePage({ params }: { params: Promi
             <p className="text-sm text-areia-600">Ou copie o código Pix:</p>
             <p className="mt-1 break-all rounded bg-areia-100 p-2 text-xs text-areia-600">{b.payment.pixCopiaCola}</p>
           </div>
+        )}
+        {b.status === "AGUARDANDO_PAGAMENTO" && b.payment && (
+          <ActionForm
+            key={b.payment.metodo}
+            action={trocarFormaDePagamento}
+            className="mt-4"
+            submitLabel={b.payment.metodo === "CARTAO" ? "Prefiro pagar com Pix" : "Prefiro pagar com cartão de crédito"}
+            pendingLabel="Trocando…"
+            variant="outline"
+          >
+            <input type="hidden" name="bookingId" value={b.id} />
+            <input type="hidden" name="metodo" value={b.payment.metodo === "CARTAO" ? "PIX" : "CARTAO"} />
+          </ActionForm>
         )}
       </div>
 
@@ -182,18 +203,34 @@ export default async function AgendamentoDetalhePage({ params }: { params: Promi
         </div>
       )}
 
-      {podeCancelar && (
+      {cancelavel && !cancelamento.aberto && (
+        <p className="text-sm leading-relaxed text-areia-600">
+          O cancelamento pelo site vai até {HORAS_MINIMAS_PARA_CANCELAR} horas antes do serviço. Se precisar, fale com a
+          gente em <Link href="/contato" className="underline">contato</Link>.
+        </p>
+      )}
+
+      {cancelavel && cancelamento.aberto && (
         <div className="rounded-xl border border-areia-200 p-5">
           <h2 className="font-semibold text-areia-900">Cancelar</h2>
           <p className="mt-1 text-sm text-areia-600">
-            Sem custo até 24h antes do serviço. Depois disso, o valor não é reembolsado.
+            Você pode cancelar por aqui até <strong>{formatInstante(cancelamento.limite)}</strong>.{" "}
+            {!pago
+              ? "Como nada foi pago, não há custo."
+              : cancelamento.semCusto
+                ? `O valor é devolvido por inteiro se você cancelar até ${formatInstante(cancelamento.limiteSemCusto)}. Depois disso, não há reembolso.`
+                : "O prazo para reembolso já terminou: cancelando agora, o valor pago não é devolvido."}
           </p>
           <ActionForm
             action={cancelarAgendamento}
             submitLabel="Cancelar agendamento"
             variant="danger"
             className="mt-3"
-            confirm="Confirmar o cancelamento deste agendamento?"
+            confirm={
+              pago && !cancelamento.semCusto
+                ? `Cancelar sem reembolso? Os ${formatBRL(b.valorTotal)} pagos não serão devolvidos.`
+                : "Confirmar o cancelamento deste agendamento?"
+            }
           >
             <input type="hidden" name="bookingId" value={b.id} />
             <input

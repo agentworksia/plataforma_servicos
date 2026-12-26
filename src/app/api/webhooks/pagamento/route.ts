@@ -37,6 +37,17 @@ export async function POST(request: Request) {
   }
 
   try {
+    // O plano anual à vista é cobrança avulsa: sem assinatura nem parcelamento no evento, só
+    // o nosso banco sabe que ela é de um plano.
+    if (
+      (evento.tipo === "PAGAMENTO_CONFIRMADO" || evento.tipo === "PAGAMENTO_FALHOU") &&
+      !evento.assinaturaProviderId &&
+      (await db.assinatura.count({ where: { providerId: evento.providerId } }))
+    ) {
+      evento.assinaturaProviderId = evento.providerId;
+      if (evento.tipo === "PAGAMENTO_CONFIRMADO") evento.parcelado = true;
+    }
+
     switch (evento.tipo) {
       case "PAGAMENTO_CONFIRMADO":
         if (evento.assinaturaProviderId) {

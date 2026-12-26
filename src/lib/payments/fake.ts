@@ -4,11 +4,13 @@ import type {
   AssinaturaInput,
   CobrancaCriada,
   CriarCobrancaInput,
+  FormaTrocada,
   LiberarRepasseInput,
   ParcelamentoInput,
   PaymentProvider,
   RepasseResultado,
   StatusCobranca,
+  TrocarMetodoInput,
   WebhookEvento,
 } from "./types";
 
@@ -40,6 +42,16 @@ export class FakePaymentProvider implements PaymentProvider {
 
   async cancelarCobranca(providerId: string): Promise<void> {
     console.info(`[payments:fake] cobrança removida ${providerId}`);
+  }
+
+  async trocarMetodo({ providerId, metodo }: TrocarMetodoInput): Promise<FormaTrocada> {
+    return metodo === "PIX"
+      ? { pixCopiaCola: `00020126FAKE-${providerId}` }
+      : { checkoutUrl: `/pagamento/fake/${providerId}` };
+  }
+
+  async trocarMetodoAssinatura(providerId: string): Promise<void> {
+    console.info(`[payments:fake] forma de pagamento trocada ${providerId}`);
   }
 
   async liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado> {

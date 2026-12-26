@@ -7,11 +7,13 @@ import type {
   CobrancaCriada,
   CriarCobrancaInput,
   FaturaAberta,
+  FormaTrocada,
   LiberarRepasseInput,
   ParcelamentoInput,
   PaymentProvider,
   RepasseResultado,
   StatusCobranca,
+  TrocarMetodoInput,
   WebhookEvento,
 } from "./types";
 
@@ -223,6 +225,27 @@ export class AsaasPaymentProvider implements PaymentProvider {
     await this.chamar(`/payments/${providerId}`, { method: "DELETE" });
   }
 
+  async trocarMetodo(input: TrocarMetodoInput): Promise<FormaTrocada> {
+    const c = await this.chamar(`/payments/${input.providerId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        billingType: input.metodo === "PIX" ? "PIX" : "CREDIT_CARD",
+        value: reais(input.valorCentavos),
+        dueDate: diaNoBrasil(input.vencimento),
+      }),
+    });
+    let pixCopiaCola: string | undefined;
+    if (input.metodo === "PIX") {
+      try {
+        const qr = await this.chamar(`/payments/${input.providerId}/pixQrCode`);
+        pixCopiaCola = typeof qr.payload === "string" ? qr.payload : undefined;
+      } catch (err) {
+        console.error("[asaas] cobrança trocada para Pix mas QR não veio", err);
+      }
+    }
+    return { checkoutUrl: typeof c.invoiceUrl === "string" ? c.invoiceUrl : undefined, pixCopiaCola };
+  }
+
   async liberarRepasse(input: LiberarRepasseInput): Promise<RepasseResultado> {
     // Transferência de verdade: o dinheiro estava na conta da plataforma desde que a
     // cliente pagou, e é aqui — depois da conclusão — que ele vai para a profissional.
@@ -304,6 +327,16 @@ export class AsaasPaymentProvider implements PaymentProvider {
     await this.chamar(`/subscriptions/${providerId}`, { method: "DELETE" });
   }
 
+  async trocarMetodoAssinatura(providerId: string, metodo: "PIX" | "CARTAO"): Promise<void> {
+    await this.chamar(`/subscriptions/${providerId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        billingType: metodo === "PIX" ? "PIX" : "CREDIT_CARD",
+        updatePendingPayments: true,
+      }),
+    });
+  }
+
   async faturaAberta(assinaturaProviderId: string, perto: Date): Promise<FaturaAberta | null> {
     const lista = await this.chamar(`/subscriptions/${assinaturaProviderId}/payments?limit=100`);
     const distancia = (c: Resposta) => Math.abs(new Date(`${String(c.dueDate)}T12:00:00Z`).getTime() - perto.getTime());
@@ -332,7 +365,7 @@ export class AsaasPaymentProvider implements PaymentProvider {
   }
 
   /**
-   * Plano anual: uma compra só, dividida em 12 no cartão, paga na fatura do Asaas. Não é
+   * Plano anual: uma compra só, em 12 vezes ou à vista no cartão, paga na fatura do Asaas. Não é
    * assinatura de propósito — a documentação só garante cobrança automática mensal quando o
    * cartão é enviado pela API, e aqui o cartão nunca passa por este servidor.
    */
@@ -343,22 +376,26 @@ export class AsaasPaymentProvider implements PaymentProvider {
       body: JSON.stringify({
         customer,
         billingType: "CREDIT_CARD",
-        installmentCount: input.parcelas,
-        installmentValue: reais(input.valorParcelaCentavos),
+        ...(input.parcelas > 1
+          ? { installmentCount: input.parcelas, installmentValue: reais(input.valorParcelaCentavos) }
+          : { value: reais(input.valorParcelaCentavos) }),
         dueDate: diaNoBrasil(input.vencimento),
         description: input.descricao,
         externalReference: input.assinaturaId,
       }),
     });
-    if (typeof primeira.installment !== "string") throw new Error("Asaas não devolveu o parcelamento.");
+    // À vista não existe parcelamento: o identificador é o da própria cobrança.
+    const providerId = input.parcelas > 1 ? primeira.installment : primeira.id;
+    if (typeof providerId !== "string") throw new Error("Asaas não devolveu o parcelamento.");
     return {
       provider: this.nome,
-      providerId: primeira.installment,
+      providerId,
       checkoutUrl: typeof primeira.invoiceUrl === "string" ? primeira.invoiceUrl : undefined,
     };
   }
 
   async cancelarParcelamento(providerId: string): Promise<void> {
+    if (providerId.startsWith("pay_")) return this.cancelarCobranca(providerId);
     await this.chamar(`/installments/${providerId}`, { method: "DELETE" });
   }
 

@@ -5,7 +5,7 @@ import { assinarPlano, type AssinaturaState } from "@/lib/assinaturas/actions";
 import { Button } from "@/components/ui/button";
 import { formatBRL } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Plano } from "@/lib/assinaturas/planos";
+import { totalDoPlano, type Plano } from "@/lib/assinaturas/planos";
 import type { PlanoAssinatura } from "@/generated/prisma/enums";
 
 const METODOS = [
@@ -19,6 +19,7 @@ export function EscolhaDePlano({ planos, atual }: { planos: Plano[]; atual: Plan
   // pagamento. Abrindo no anual, a seção "como você quer pagar" nascia sem nenhum botão.
   const [plano, setPlano] = useState<PlanoAssinatura>(atual ?? "MENSAL");
   const [metodo, setMetodo] = useState<string>("PIX");
+  const [aVista, setAVista] = useState(false);
   const cobrancaRef = useRef<HTMLDivElement>(null);
 
   // A revalidação também preenche o cartão "Situação", lá em cima; sem isso ela ficaria
@@ -112,9 +113,37 @@ export function EscolhaDePlano({ planos, atual }: { planos: Plano[]; atual: Plan
 
         {umMetodoSo && (
           <p className="mt-2 text-sm leading-relaxed text-areia-600">
-            O plano {planoAtual.nome.toLowerCase()} é parcelado, e só o cartão de crédito
-            parcela — no Pix seriam doze cobranças avulsas.
+            O plano {planoAtual.nome.toLowerCase()} é pago só no cartão de crédito.
           </p>
+        )}
+
+        {planoAtual.parcelas && (
+          <div role="radiogroup" aria-label="Parcelamento" className="mt-3 grid gap-1.5 sm:grid-cols-2">
+            {[
+              { valor: "PARCELADO", vista: false, texto: `${planoAtual.parcelas}x de ${formatBRL(planoAtual.valorCentavos)}` },
+              { valor: "AVISTA", vista: true, texto: `À vista: ${formatBRL(totalDoPlano(planoAtual))}` },
+            ].map((o) => (
+              <label
+                key={o.valor}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-center justify-center rounded-botao border px-3 text-sm transition-colors",
+                  aVista === o.vista
+                    ? "border-marinho-700 bg-marinho-700 font-medium text-white"
+                    : "border-areia-200 text-areia-600 hover:border-areia-300",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="parcelamento"
+                  value={o.valor}
+                  checked={aVista === o.vista}
+                  onChange={() => setAVista(o.vista)}
+                  className="sr-only"
+                />
+                {o.texto}
+              </label>
+            ))}
+          </div>
         )}
       </div>
 
@@ -124,7 +153,11 @@ export function EscolhaDePlano({ planos, atual }: { planos: Plano[]; atual: Plan
         <Button type="submit" disabled={pending} className="w-full sm:w-auto">
           {pending
             ? "Gerando cobrança…"
-            : `${atual ? "Trocar para" : "Assinar"} ${planoAtual.nome.toLowerCase()} — ${formatBRL(planoAtual.valorCentavos)}/mês`}
+            : `${atual ? "Trocar para" : "Assinar"} ${planoAtual.nome.toLowerCase()} — ${
+                planoAtual.parcelas && aVista
+                  ? `${formatBRL(totalDoPlano(planoAtual))} à vista`
+                  : `${formatBRL(planoAtual.valorCentavos)}/mês`
+              }`}
         </Button>
       </div>
 

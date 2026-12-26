@@ -459,16 +459,28 @@ export function AgendarForm({
               </div>
             )}
             <div className="space-y-1.5">
-              <Label htmlFor="metodoPagamento">Forma de pagamento</Label>
-              <select
-                id="metodoPagamento"
-                name="metodoPagamento"
-                defaultValue={v("metodoPagamento") || "PIX"}
-                className={campoSelect}
-              >
-                <option value="PIX">Pix</option>
-                <option value="CARTAO">Cartão de crédito</option>
-              </select>
+              <span className="text-sm font-medium text-areia-800">Forma de pagamento</span>
+              <div role="radiogroup" aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2">
+                {[
+                  { value: "PIX", label: "Pix" },
+                  { value: "CARTAO", label: "Cartão de crédito" },
+                ].map((m) => (
+                  <label
+                    key={m.value}
+                    className="flex min-h-11 cursor-pointer items-center justify-center rounded-botao border border-areia-200 px-3 text-center text-sm text-areia-600 transition-colors hover:border-areia-300 has-checked:border-marinho-700 has-checked:bg-marinho-700 has-checked:font-medium has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-marinho-400"
+                  >
+                    <input
+                      type="radio"
+                      name="metodoPagamento"
+                      value={m.value}
+                      defaultChecked={(v("metodoPagamento") || "PIX") === m.value}
+                      className="sr-only"
+                    />
+                    {m.label}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-areia-600">Você só paga depois que uma profissional aceitar.</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="observacoes">Alguma observação para a profissional?</Label>

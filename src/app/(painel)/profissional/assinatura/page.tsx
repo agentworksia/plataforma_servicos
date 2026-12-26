@@ -16,7 +16,7 @@ import { formatBRL, formatData, formatDiaLocal } from "@/lib/format";
 import { EscolhaDePlano } from "./escolha-de-plano";
 import { Badge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/action-form";
-import { cancelarAssinatura } from "@/lib/assinaturas/actions";
+import { cancelarAssinatura, trocarFormaDaMensalidade } from "@/lib/assinaturas/actions";
 import { getSettingNumber } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Plano" };
@@ -130,6 +130,25 @@ export default async function AssinaturaPage() {
           </div>
         )}
 
+        {assinatura?.plano === "MENSAL" && assinatura.status !== "CANCELADA" && (
+          <div className="mt-5">
+            <p className="text-sm text-areia-600">
+              Forma de pagamento: <strong>{assinatura.metodo === "CARTAO" ? "cartão de crédito" : "Pix"}</strong>
+            </p>
+            <ActionForm
+              key={assinatura.metodo}
+              action={trocarFormaDaMensalidade}
+              className="mt-2"
+              submitLabel={assinatura.metodo === "CARTAO" ? "Pagar com Pix" : "Pagar com cartão de crédito"}
+              pendingLabel="Trocando…"
+              variant="outline"
+              size="sm"
+            >
+              <input type="hidden" name="metodo" value={assinatura.metodo === "CARTAO" ? "PIX" : "CARTAO"} />
+            </ActionForm>
+          </div>
+        )}
+
         {assinatura && assinatura.status !== "CANCELADA" && (
           <ActionForm
             action={cancelarAssinatura}
@@ -150,7 +169,7 @@ export default async function AssinaturaPage() {
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-areia-600">
           No anual você paga {descontoAnualPct()}% a menos por mês e economiza{" "}
-          {formatBRL(economiaAnualCentavos())} no ano, em 12 parcelas no cartão de crédito. O
+          {formatBRL(economiaAnualCentavos())} no ano, no cartão de crédito: à vista ou em 12 parcelas. O
           mensal é cobrado mês a mês, no cartão ou no Pix, e você cancela quando quiser.
         </p>
         <EscolhaDePlano planos={LISTA_PLANOS} atual={assinatura?.plano ?? null} />

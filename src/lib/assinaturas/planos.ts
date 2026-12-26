@@ -34,8 +34,8 @@ export const PLANOS: Record<PlanoAssinatura, Plano> = {
     valorCentavos: 1499,
     parcelas: 12,
     metodos: ["CARTAO"],
-    resumo: "R$ 14,99 por mês, em 12 vezes no cartão",
-    detalhe: "Um ano de acesso em 12 parcelas de R$ 14,99 no cartão de crédito (total de R$ 179,88).",
+    resumo: "R$ 14,99 por mês, em 12 vezes ou à vista no cartão",
+    detalhe: "Um ano de acesso por R$ 179,88 no cartão de crédito: à vista ou em 12 parcelas de R$ 14,99.",
   },
 };
 
@@ -48,6 +48,11 @@ export function acessoAcabando(ativaAte: Date, agora = new Date()): boolean {
 }
 
 export const LISTA_PLANOS: Plano[] = [PLANOS.MENSAL, PLANOS.ANUAL];
+
+/** Valor do período inteiro: o ano todo no anual, um mês no mensal. */
+export function totalDoPlano(plano: Plano): number {
+  return plano.valorCentavos * (plano.parcelas ?? 1);
+}
 
 export function metodoAceito(plano: PlanoAssinatura, metodo: PaymentMethod): boolean {
   return PLANOS[plano].metodos.includes(metodo);
