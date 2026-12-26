@@ -88,7 +88,7 @@ export function avisarConclusao(bookingId: string): Promise<void> {
     const cliente = b.client.user;
     await enviarModelo(cliente, "cliente_servico_concluido", [
       nomeCurto(cliente.name), servico(b.tipoServico), nomeCurto(b.professional.user.name),
-    ]);
+    ], [5, 4, 3, 2, 1].map((nota) => `nota:${bookingId}:${nota}`));
   });
 }
 

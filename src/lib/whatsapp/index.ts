@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getSetting } from "@/lib/settings";
-import { MODELOS, RODAPE, type NomeModelo } from "./modelos";
+import { modelo as buscarModelo, MODELOS, RODAPE, type NomeModelo } from "./modelos";
 
 const GRAPH = "https://graph.facebook.com/v27.0";
 const IDIOMA = "pt_BR";
@@ -67,6 +67,8 @@ export async function enviarModelo(
   destino: { telefone: string | null; whatsappRecusadoEm: Date | null },
   modelo: NomeModelo,
   valores: string[],
+  /** O que cada botão de resposta devolve ao webhook, na ordem de `respostas`. */
+  respostas: string[] = [],
 ): Promise<void> {
   if (!configurado() || !destino.telefone || destino.whatsappRecusadoEm) return;
   try {
@@ -86,6 +88,12 @@ export async function enviarModelo(
             // Quebra de linha ou espaços em sequência fazem a Meta recusar a mensagem inteira.
             parameters: valores.map((v) => ({ type: "text", text: v.replace(/\s+/g, " ").trim() || "—" })),
           },
+          ...respostas.map((payload, i) => ({
+            type: "button",
+            sub_type: "quick_reply",
+            index: String(i),
+            parameters: [{ type: "payload", payload }],
+          })),
         ],
       },
     });
@@ -163,7 +171,8 @@ export async function preparar(): Promise<Record<string, string> | null> {
         .filter((m) => m.language === IDIOMA)
         .map((m) => [m.name, m.status]),
     );
-    for (const [nome, m] of Object.entries(MODELOS)) {
+    for (const nome of Object.keys(MODELOS) as NomeModelo[]) {
+      const m = buscarModelo(nome);
       const status = existentes.get(nome);
       if (status) {
         situacao[nome] = status;
@@ -179,7 +188,13 @@ export async function preparar(): Promise<Record<string, string> | null> {
             { type: "FOOTER", text: RODAPE },
             {
               type: "BUTTONS",
-              buttons: [{ type: "URL", text: "Abrir meu painel", url: `${env.NEXT_PUBLIC_APP_URL}/${m.painel}` }],
+              // A Meta recusa resposta e link intercalados: respostas primeiro, link depois.
+              buttons: [
+                ...(m.respostas ?? []).map((text) => ({ type: "QUICK_REPLY", text })),
+                ...(m.semPainel
+                  ? []
+                  : [{ type: "URL", text: "Abrir meu painel", url: `${env.NEXT_PUBLIC_APP_URL}/${m.painel}` }]),
+              ],
             },
           ],
         });

@@ -64,7 +64,8 @@ export default function PrivacidadePage() {
       </p>
       <p>
         Pelo WhatsApp enviamos só avisos sobre os seus serviços, pagamentos e cadastro. Para não receber
-        mais, responda PARAR a qualquer aviso; os e-mails continuam.
+        mais, responda PARAR a qualquer aviso; os e-mails continuam. A nota e a observação que você mandar
+        depois de um serviço ficam na avaliação, que a profissional também vê.
       </p>
       <p>
         Dados de cartão de crédito <strong>não passam pelos nossos servidores</strong>: o pagamento com

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
 import { avisarAdminsDoBooking, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { avaliar } from "@/lib/bookings/avaliacao";
 import { payments } from "@/lib/payments";
 import { confirmarPagamentoDeServico } from "@/lib/bookings/cobranca";
 import { cancelarComPolitica, HORAS_MINIMAS_PARA_CANCELAR, situacaoDoCancelamento } from "@/lib/bookings/cancelamento";
@@ -147,22 +148,8 @@ export async function avaliarServico(_prev: BookingClienteState, formData: FormD
   if (!parsed.success) return { erro: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const clientId = await clienteId();
 
-  const b = await db.booking.findFirst({
-    where: { id: parsed.data.bookingId, clientId },
-    select: { status: true, professionalId: true, review: { select: { id: true } } },
-  });
-  if (!b || b.status !== "CONCLUIDO" || !b.professionalId) return { erro: "Só é possível avaliar um serviço concluído." };
-  if (b.review) return { erro: "Este serviço já foi avaliado." };
-
-  await db.review.create({
-    data: {
-      bookingId: parsed.data.bookingId,
-      professionalId: b.professionalId,
-      clientId,
-      nota: parsed.data.nota,
-      comentario: parsed.data.comentario ?? null,
-    },
-  });
+  const r = await avaliar(parsed.data.bookingId, clientId, parsed.data.nota, parsed.data.comentario);
+  if ("erro" in r) return r;
   revalidatePath(`/cliente/agendamentos/${parsed.data.bookingId}`);
   return undefined;
 }

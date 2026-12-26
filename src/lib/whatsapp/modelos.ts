@@ -5,7 +5,15 @@ import { MARCA } from "@/lib/marca";
  * texto aprovado antes; `preparar` (index.ts) cadastra estes. Mudar um texto já aprovado exige
  * nome novo: a rotina só cria os que faltam, não edita.
  */
-type Modelo = { texto: string; exemplo: string[]; painel: "cliente" | "profissional" | "admin" };
+type Modelo = {
+  texto: string;
+  exemplo: string[];
+  painel: "cliente" | "profissional" | "admin";
+  /** Botões de resposta. O que cada um devolve vai em `enviarModelo`, na mesma ordem. */
+  respostas?: readonly string[];
+  /** Sem o botão "Abrir meu painel", para sobrar só a resposta. */
+  semPainel?: true;
+};
 
 export const RODAPE = "Aviso automático. Para não receber, responda PARAR.";
 
@@ -34,9 +42,12 @@ export const MODELOS = {
     painel: "cliente",
   },
   cliente_servico_concluido: {
-    texto: `Olá, {{1}}! O serviço de {{2}} foi marcado como concluído por {{3}}. Se algo não saiu como combinado, escreva para ${MARCA.contato.email} em até 48 horas. Você pode avaliar o serviço no painel.`,
+    texto: `Olá, {{1}}! O serviço de {{2}} foi marcado como concluído por {{3}}. Se algo não saiu como combinado, escreva para ${MARCA.contato.email} em até 48 horas. Como foi este serviço? Toque em uma nota abaixo.`,
     exemplo: ["Marina", "Diária de limpeza padrão", "Rosângela"],
     painel: "cliente",
+    // Da melhor para a pior: com mais de três botões o WhatsApp mostra dois e esconde o resto.
+    respostas: ["5 - Ótimo", "4 - Bom", "3 - Regular", "2 - Ruim", "1 - Péssimo"],
+    semPainel: true,
   },
   cliente_cancelamento: {
     texto:
@@ -52,9 +63,10 @@ export const MODELOS = {
   },
   prof_nova_oferta: {
     texto:
-      "Olá, {{1}}! Há uma oferta de {{2}} em {{3}}, no dia {{4}}. Você recebe {{5}}. Responda no painel até {{6}}, horário de Brasília.",
+      "Olá, {{1}}! Há uma oferta de {{2}} em {{3}}, no dia {{4}}. Você recebe {{5}}. Aceite ou recuse pelos botões abaixo até {{6}}, horário de Brasília.",
     exemplo: ["Rosângela", "Diária de limpeza padrão", "Batel, Curitiba", "12 de janeiro de 2027", "R$ 204,00", "05/01/2027 às 09:30"],
     painel: "profissional",
+    respostas: ["Aceitar", "Recusar"],
   },
   prof_servico_designado: {
     texto:
@@ -102,3 +114,7 @@ export const MODELOS = {
 } satisfies Record<string, Modelo>;
 
 export type NomeModelo = keyof typeof MODELOS;
+
+export function modelo(nome: NomeModelo): Modelo {
+  return MODELOS[nome];
+}

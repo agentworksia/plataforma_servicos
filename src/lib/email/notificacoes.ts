@@ -117,7 +117,7 @@ export async function avisarOfertaNova(offerId: string): Promise<void> {
       formatData(b.data),
       formatBRL(b.repasseProfissional),
       formatInstante(oferta.expiraEm),
-    ]);
+    ], [`oferta:${offerId}:sim`, `oferta:${offerId}:nao`]);
 
     const serie = oferta.abrangeSerie
       ? `<p>Esta oferta é da <strong>série inteira</strong>: aceitando, as próximas datas também ficam reservadas para você.</p>`

@@ -1,14 +1,17 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
 import { celularLocal, configurado, primeiraVez, responder } from "@/lib/whatsapp";
+import { guardarObservacao, responderBotao } from "@/lib/whatsapp/respostas";
 
 /**
  * Mensagens recebidas no WhatsApp automático. Ninguém lê este número: quem escreve recebe uma
  * resposta por dia dizendo onde falar com a equipe. PARAR e VOLTAR controlam os avisos.
- * O texto da pessoa não é guardado nem vai para o log.
+ * Os botões de oferta e de avaliação agem na plataforma. Fora a observação da avaliação, o texto
+ * da pessoa não é guardado nem vai para o log.
  */
 
 const RESPOSTA = `Olá! Este é o canal automático de avisos da ${MARCA.nome}, e as mensagens enviadas aqui não são lidas pela equipe.
@@ -39,7 +42,7 @@ type Corpo = {
     changes?: Array<{
       value?: {
         metadata?: { phone_number_id?: string };
-        messages?: Array<{ id?: string; from?: string; type?: string; text?: { body?: string } }>;
+        messages?: Array<{ id?: string; from?: string; type?: string; text?: { body?: string }; button?: { payload?: string } }>;
         statuses?: Array<{ status?: string; errors?: Array<{ code?: number; title?: string }> }>;
       };
     }>;
@@ -71,7 +74,7 @@ export async function POST(request: Request) {
       // Sempre 200 depois da assinatura: a resposta é cortesia, e um erro nela faria a Meta
       // reenviar o lote por até 7 dias.
       try {
-        await atender(m.id, m.from, m.type === "text" ? (m.text?.body ?? "") : "");
+        await atender(m.id, m.from, m.type === "text" ? (m.text?.body ?? "") : "", m.button?.payload);
       } catch (err) {
         console.error("[whatsapp] resposta automática falhou", err instanceof Error ? err.message : err);
       }
@@ -80,11 +83,28 @@ export async function POST(request: Request) {
   return NextResponse.json({ recebido: true });
 }
 
-async function atender(id: string, de: string, texto: string): Promise<void> {
+async function atender(id: string, de: string, texto: string, botao?: string): Promise<void> {
   if (!(await primeiraVez(`msg:${createHash("sha256").update(id).digest("hex")}`, "RECEBIDA"))) return;
 
   const comando = texto.trim().toUpperCase().replace(/[.!]+$/, "");
   const celular = celularLocal(de);
+
+  if (celular && botao) {
+    let resposta: string | null;
+    try {
+      resposta = await responderBotao(celular, botao);
+    } catch (err) {
+      console.error("[whatsapp] botão falhou", err instanceof Error ? err.message : err);
+      resposta = "Não conseguimos registrar a sua resposta. Toque no botão de novo em instantes ou use o painel.";
+    }
+    if (resposta) {
+      revalidatePath("/profissional");
+      revalidatePath("/cliente", "layout");
+      await responder(de, resposta);
+      return;
+    }
+  }
+
   if (celular && (comando === "PARAR" || comando === "VOLTAR")) {
     const parar = comando === "PARAR";
     await db.user.updateMany({ where: { telefone: celular }, data: { whatsappRecusadoEm: parar ? new Date() : null } });
@@ -94,6 +114,11 @@ async function atender(id: string, de: string, texto: string): Promise<void> {
         ? "Pronto, você não recebe mais avisos por aqui. Os avisos por e-mail continuam. Para voltar a receber, responda VOLTAR."
         : "Pronto, você volta a receber os avisos por aqui.",
     );
+    return;
+  }
+
+  if (celular && (await guardarObservacao(celular, texto))) {
+    await responder(de, "Obrigado, sua observação foi registrada junto com a avaliação.");
     return;
   }
 

@@ -316,6 +316,12 @@ Regras de negócio que não são óbvias pelo código:
   continua saindo junto. `Setting.WHATSAPP_ENVIO` manda: `desligado` (padrão), `ligado` ou um
   celular, e aí só ele recebe. Ninguém lê o número: quem escreve recebe uma resposta por dia
   (`api/webhooks/whatsapp`), e PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+- **Botões do WhatsApp agem na plataforma** (`lib/whatsapp/respostas.ts`): aceitar/recusar oferta e nota de
+  1 a 5. A regra é a mesma do painel (`professionals/ofertas.ts`, `bookings/avaliacao.ts`). Depois da nota, a
+  próxima mensagem em 24 h vira a observação. Não há grupo: a Meta só permite grupo criado pela API, com
+  conta oficial verificada e até 8 pessoas, e não aceita grupo que já existe.
+- **A Meta cobra por aviso entregue**, inclusive dentro da janela de 24 h desde 01/10/2026. Texto livre tem
+  1.000 por mês grátis.
 - **Os administradores não têm telefone no cadastro**: os celulares deles ficam em `Setting.WHATSAPP_ADMINS`,
   separados por vírgula.
 - **Serviço que sai da agenda avisa a profissional** (`avisarServicoRetirado`, WhatsApp e e-mail): cliente
