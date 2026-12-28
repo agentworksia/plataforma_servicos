@@ -121,7 +121,8 @@ A paleta sai do logo — qualquer cor nova precisa sair dele também, não de es
 - Raio por função: `rounded-botao` / `rounded-cartao` / `rounded-foto` — não um valor único para tudo.
 - Títulos usam `.titulo` / `.titulo-secao`, que acionam o eixo de largura da Archivo variável.
 - Sombra só no elemento elevado (cartão de preço); o resto estrutura com borda.
-- Animação: só a entrada da capa (`.entra` / `.entra-foto`), dentro de `prefers-reduced-motion`.
+- Animação: a entrada da capa (`.entra` / `.entra-foto`) e as barras de `/admin/dashboards`
+  (`.cresce-lado` / `.cresce-alto`), sempre dentro de `prefers-reduced-motion`.
 
 ## Comandos
 
@@ -316,6 +317,9 @@ Regras de negócio que não são óbvias pelo código:
   continua saindo junto. `Setting.WHATSAPP_ENVIO` manda: `desligado` (padrão), `ligado` ou um
   celular, e aí só ele recebe. Ninguém lê o número: quem escreve recebe uma resposta por dia
   (`api/webhooks/whatsapp`), e PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+- **`conferirLiberacao`** (no cron, de hora em hora) pergunta à Meta se a conta pode enviar e registra o
+  motivo no log. O botão "Reenviar avisos" de `/admin/agendamentos` repete cobrança e designação de
+  serviço em `AGUARDANDO_PAGAMENTO`, no máximo uma vez a cada 10 minutos.
 - **Botões do WhatsApp agem na plataforma** (`lib/whatsapp/respostas.ts`): aceitar/recusar oferta e nota de
   1 a 5. A regra é a mesma do painel (`professionals/ofertas.ts`, `bookings/avaliacao.ts`). Depois da nota, a
   próxima mensagem em 24 h vira a observação. Não há grupo: a Meta só permite grupo criado pela API, com
@@ -378,6 +382,10 @@ Regras de negócio que não são óbvias pelo código:
   serviço começa: `data` é date-only ao meio-dia UTC e `inicioMin` é hora de Brasília, então
   somar os dois dá 12 h de erro. `cliente-actions.ts` ainda soma os dois na janela de
   cancelamento sem custo, e por isso ela é ~9 h mais generosa do que as 24 h configuradas.
+- **Dashboards** (`/admin/dashboards`): período, serviço e cidade filtram a página inteira
+  (`lib/admin/filtros.ts`); assinatura e classificação, só as diaristas. "Trouxe" é comissão +
+  mensalidades pagas (`lib/admin/diaristas.ts`), mas com filtro de serviço ou cidade as mensalidades
+  saem da conta. Passeio de dog walker não soma como diária. Cidade agrupa por `chaveCidade`.
 - **Ranking interno** (`lib/ranking`): 100 pontos divididos entre avaliação (50), serviços
   concluídos (20), ofertas aceitas (20) e ausência de cancelamento próprio (10). Define a ordem
   da fila de ofertas e aparece **só** em `/admin/ranking` — a cliente e a própria profissional

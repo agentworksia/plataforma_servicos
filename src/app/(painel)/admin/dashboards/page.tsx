@@ -1,23 +1,46 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/dal";
-import { montarPainel, ehDimensao, ehPeriodo, DIMENSOES, type LinhaDimensao } from "@/lib/admin/painel";
+import { montarPainel, type LinhaDimensao } from "@/lib/admin/painel";
+import { montarDiaristas } from "@/lib/admin/diaristas";
+import { cidadesDosAgendamentos, janelaDo, ondeServico } from "@/lib/admin/filtros";
+import { DIMENSOES, opcao, ORDENS, PERIODOS, PLANOS_FILTRO, TIPOS } from "@/lib/admin/painel-opcoes";
 import { formatBRL, formatNota } from "@/lib/format";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SeletorPainel } from "./seletor";
+import { FiltroLista, FiltroPeriodo, type Filtros } from "./seletor";
+import { Cartoes, Podio, QuemTrouxe, TabelaCompleta } from "./diaristas";
 
 export const metadata: Metadata = { title: "Dashboards" };
 
 export default async function AdminDashboardsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dimensao?: string; periodo?: string }>;
+  searchParams: Promise<Partial<Record<keyof Filtros, string>>>;
 }) {
   await requireRole("ADMIN");
-  const { dimensao: d, periodo: p } = await searchParams;
-  const dimensao = ehDimensao(d) ? d : "servico";
-  const periodo = ehPeriodo(p) ? p : "90d";
+  const p = await searchParams;
+  const cidades = await cidadesDosAgendamentos();
 
-  const painel = await montarPainel(dimensao, periodo);
+  const periodo = opcao(PERIODOS, p.periodo, "tudo");
+  const dimensao = opcao(DIMENSOES, p.dimensao, "servico");
+  const plano = opcao(PLANOS_FILTRO, p.plano, "todas");
+  const ordem = opcao(ORDENS, p.ordem, "diarias");
+  const tipo = TIPOS.find((t) => t.value === p.servico) ?? null;
+  const cidade = cidades.find((c) => c.value === p.cidade) ?? null;
+  const filtros: Filtros = {
+    periodo, dimensao, plano, ordem, servico: tipo?.value ?? "", cidade: cidade?.value ?? "",
+  };
+
+  const janela = janelaDo(periodo);
+  const servico = ondeServico(tipo?.value ?? null, cidade);
+  const [painel, todas] = await Promise.all([
+    montarPainel(dimensao, janela, servico, cidades),
+    montarDiaristas(janela, servico, ordem),
+  ]);
+  const diaristas = todas.filter((d) => plano === "todas" || d.emDia === (plano === "emdia"));
+  const unidade = tipo?.value === "dog" ? { um: "passeio", varios: "passeios" } : { um: "diária", varios: "diárias" };
+  const feitas = diaristas.reduce((s, d) => s + d.feitas, 0);
+  const semMensalidade = !!(tipo || cidade);
+  const mensalidades = todas.reduce((s, d) => s + d.mensalidades, 0);
   const maior = Math.max(1, ...painel.linhas.map((l) => l.faturamento));
   const rotuloDimensao = DIMENSOES.find((x) => x.value === dimensao)!.label;
 
@@ -26,20 +49,64 @@ export default async function AdminDashboardsPage({
       <div>
         <h1 className="titulo text-2xl text-marinho-900">Dashboards</h1>
         <p className="mt-1 max-w-3xl text-areia-600">
-          Entrada e saída de dinheiro e os indicadores de operação. Escolha por onde abrir os números.
+          O que cada diarista fez, quanto trouxe e como está o dinheiro da plataforma.
         </p>
       </div>
 
-      <SeletorPainel dimensao={dimensao} periodo={periodo} />
+      <div className="flex flex-wrap items-end gap-4">
+        <FiltroPeriodo filtros={filtros} />
+        <FiltroLista
+          chave="servico"
+          rotulo="Serviço"
+          filtros={filtros}
+          opcoes={[{ value: "", label: "Todos os serviços" }, ...TIPOS]}
+        />
+        <FiltroLista
+          chave="cidade"
+          rotulo="Cidade"
+          filtros={filtros}
+          opcoes={[{ value: "", label: "Todas as cidades" }, ...cidades]}
+        />
+      </div>
+
+      {/* Diaristas -------------------------------------------------------- */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="titulo text-xl text-marinho-900">Nossas diaristas</h2>
+            <p className="mt-1 text-sm text-areia-600">
+              {feitas} {feitas === 1 ? unidade.um : unidade.varios} até aqui. Cada bloquinho é um serviço concluído.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-4">
+            <FiltroLista chave="plano" rotulo="Assinatura" filtros={filtros} opcoes={PLANOS_FILTRO} />
+            <FiltroLista chave="ordem" rotulo="Classificar por" filtros={filtros} opcoes={ORDENS} />
+          </div>
+        </div>
+        {diaristas.length === 0 ? (
+          <EmptyState titulo="Nenhuma diarista aqui" descricao="Troque o filtro de assinatura para ver as outras." />
+        ) : (
+          <>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Podio diaristas={diaristas} ordem={ordem} unidade={unidade} />
+              <QuemTrouxe diaristas={diaristas} semMensalidade={semMensalidade} />
+            </div>
+            <Cartoes diaristas={diaristas} unidade={unidade} />
+            <TabelaCompleta diaristas={diaristas} unidade={unidade} />
+          </>
+        )}
+      </div>
+
+      <h2 className="titulo text-xl text-marinho-900">Dinheiro e operação</h2>
 
       {/* Financeiro: a margem é o número que importa, o resto apoia ------- */}
       <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr_1fr]">
         <div className="rounded-cartao border border-areia-200 bg-white p-6">
-          <p className="text-sm text-areia-600">Ficou com a plataforma</p>
+          <p className="text-sm text-areia-600">Comissão da plataforma</p>
           <p className="numeros titulo mt-2 text-4xl text-marinho-900">{formatBRL(painel.margem)}</p>
           <p className="mt-2 text-xs leading-relaxed text-areia-500">
-            Taxa sobre os {painel.servicosConcluidos} serviços concluídos no período. É a receita de verdade
-            — o resto do dinheiro é da profissional.
+            Sobre {painel.servicosConcluidos} serviços concluídos.
+            {mensalidades > 0 && ` As mensalidades das diaristas somam mais ${formatBRL(mensalidades)}.`}
           </p>
         </div>
 
@@ -89,12 +156,12 @@ export default async function AdminDashboardsPage({
 
       {/* Faturamento por dimensão ----------------------------------------- */}
       <div className="rounded-cartao border border-areia-200 bg-white p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <h2 className="titulo-secao text-lg text-areia-900">Faturamento por {rotuloDimensao.toLowerCase()}</h2>
-          <p className="numeros text-sm text-areia-600">
-            {formatBRL(painel.faturamentoContratado)} contratados
-          </p>
+          <FiltroLista chave="dimensao" rotulo="Abrir por" filtros={filtros} opcoes={DIMENSOES} />
         </div>
+
+        <p className="numeros mt-1 text-sm text-areia-600">{formatBRL(painel.faturamentoContratado)} contratados</p>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-areia-600">
           <span className="flex items-center gap-1.5">

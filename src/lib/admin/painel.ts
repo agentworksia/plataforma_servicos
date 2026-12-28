@@ -2,7 +2,9 @@ import "server-only";
 import { db } from "@/lib/db";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
 
-import { PERIODOS, type Dimensao, type Periodo } from "./painel-opcoes";
+import { chaveCidade } from "@/lib/regioes";
+import type { Dimensao } from "./painel-opcoes";
+import type { Cidade, Janela, OndeServico } from "./filtros";
 
 export * from "./painel-opcoes";
 
@@ -40,12 +42,13 @@ const mesesPt = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", 
 function rotuloDe(
   dimensao: Dimensao,
   b: { tipoServico: string; data: Date; address: { cidade: string; uf: string }; professional: { user: { name: string | null } } | null },
+  cidades: Cidade[],
 ): string {
   switch (dimensao) {
     case "servico":
       return LABEL_SERVICO[b.tipoServico] ?? b.tipoServico;
     case "cidade":
-      return `${b.address.cidade}/${b.address.uf}`;
+      return `${cidades.find((c) => c.value === chaveCidade(b.address.cidade))?.label ?? b.address.cidade}/${b.address.uf}`;
     case "profissional":
       return b.professional?.user.name ?? "Ainda sem profissional";
     case "mes":
@@ -53,14 +56,18 @@ function rotuloDe(
   }
 }
 
-export async function montarPainel(dimensao: Dimensao, periodo: Periodo): Promise<Painel> {
-  const dias = PERIODOS.find((p) => p.value === periodo)?.dias ?? null;
-  const desde = dias ? new Date(Date.now() - dias * 86_400_000) : null;
-  const janela = desde ? { gte: desde } : undefined;
+export async function montarPainel(
+  dimensao: Dimensao,
+  janela: Janela,
+  servico: OndeServico,
+  cidades: Cidade[],
+): Promise<Painel> {
+  // Pagamento, repasse e avaliação seguem o serviço a que pertencem.
+  const doServico = Object.keys(servico).length ? { booking: { is: servico } } : {};
 
   const [bookings, pagamentos, payouts, avaliacoes] = await Promise.all([
     db.booking.findMany({
-      where: janela ? { data: janela } : undefined,
+      where: { ...servico, ...(janela ? { data: janela } : {}) },
       select: {
         status: true,
         data: true,
@@ -73,15 +80,15 @@ export async function montarPainel(dimensao: Dimensao, periodo: Periodo): Promis
       },
     }),
     db.payment.findMany({
-      where: { status: { in: ["PAGO_RETIDO", "LIBERADO"] }, ...(janela ? { criadoEm: janela } : {}) },
+      where: { status: { in: ["PAGO_RETIDO", "LIBERADO"] }, ...doServico, ...(janela ? { criadoEm: janela } : {}) },
       select: { valor: true, valorReembolsado: true },
     }),
     db.payout.findMany({
-      where: janela ? { criadoEm: janela } : undefined,
+      where: { ...doServico, ...(janela ? { criadoEm: janela } : {}) },
       select: { valor: true, status: true },
     }),
     db.review.findMany({
-      where: janela ? { criadoEm: janela } : undefined,
+      where: { ...doServico, ...(janela ? { criadoEm: janela } : {}) },
       select: { nota: true },
     }),
   ]);
@@ -101,7 +108,7 @@ export async function montarPainel(dimensao: Dimensao, periodo: Periodo): Promis
 
   const grupos = new Map<string, LinhaDimensao>();
   for (const b of validos) {
-    const rotulo = rotuloDe(dimensao, b);
+    const rotulo = rotuloDe(dimensao, b, cidades);
     const atual = grupos.get(rotulo) ?? { rotulo, servicos: 0, faturamento: 0, repasse: 0, taxa: 0, ticket: 0 };
     atual.servicos += 1;
     atual.faturamento += b.valorTotal;

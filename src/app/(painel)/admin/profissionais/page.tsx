@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatDiaLocal } from "@/lib/format";
 import { ORDEM_STATUS, STATUS_PROFISSIONAL } from "@/lib/professionals";
-import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
+import { cobrancaJaValendo, estaEmDia, situacaoDaAssinatura } from "@/lib/assinaturas";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
@@ -16,22 +16,12 @@ function ehStatus(v: string | undefined): v is ProfessionalStatus {
   return !!v && (ORDEM_STATUS as string[]).includes(v);
 }
 
-type ResumoAssinatura = { label: string; cor: "verde" | "amarelo" | "vermelho" | "neutro" };
-
-/** Resumo da assinatura para o admin saber quem dá para designar numa diária. */
-function resumoAssinatura(
-  assinatura: { status: string; ativaAte: Date | null } | null,
-  exigir: boolean,
-): ResumoAssinatura {
-  if (!exigir) return { label: "Livre (sem cobrança)", cor: "neutro" };
-  if (estaEmDia(assinatura)) {
-    const ate = assinatura?.ativaAte ? ` · até ${formatDiaLocal(assinatura.ativaAte)}` : "";
-    return { label: `Em dia${ate}`, cor: "verde" };
-  }
-  if (!assinatura) return { label: "Sem assinatura", cor: "vermelho" };
-  if (assinatura.status === "PENDENTE") return { label: "Pagamento pendente", cor: "amarelo" };
-  if (assinatura.status === "CANCELADA") return { label: "Cancelada", cor: "vermelho" };
-  return { label: "Atrasada", cor: "vermelho" };
+/** Situação com a data, para o admin saber quem dá para designar numa diária. */
+function resumoAssinatura(assinatura: Parameters<typeof situacaoDaAssinatura>[0], exigir: boolean) {
+  const s = situacaoDaAssinatura(assinatura, exigir);
+  return exigir && estaEmDia(assinatura) && assinatura?.ativaAte
+    ? { ...s, label: `${s.label} · até ${formatDiaLocal(assinatura.ativaAte)}` }
+    : s;
 }
 
 export default async function AdminProfissionaisPage({

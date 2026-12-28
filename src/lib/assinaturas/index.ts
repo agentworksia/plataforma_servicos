@@ -37,6 +37,19 @@ export function estaEmDia(
   return !!assinatura?.ativaAte && assinatura.ativaAte >= agora;
 }
 
+/** Situação da mensalidade como o admin vê. Segue `ativaAte`, a mesma regra da fila. */
+export function situacaoDaAssinatura(
+  assinatura: { status: string; ativaAte: Date | null } | null,
+  exigir: boolean,
+): { label: string; cor: "verde" | "amarelo" | "vermelho" | "neutro" } {
+  if (!exigir) return { label: "Livre (sem cobrança)", cor: "neutro" };
+  if (estaEmDia(assinatura)) return { label: "Em dia", cor: "verde" };
+  if (!assinatura) return { label: "Sem assinatura", cor: "vermelho" };
+  if (assinatura.status === "PENDENTE") return { label: "Pagamento pendente", cor: "amarelo" };
+  if (assinatura.status === "CANCELADA") return { label: "Cancelada", cor: "vermelho" };
+  return { label: "Atrasada", cor: "vermelho" };
+}
+
 export async function assinaturaDaProfissional(professionalId: string) {
   return db.assinatura.findUnique({ where: { professionalId } });
 }
