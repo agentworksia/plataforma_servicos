@@ -7,7 +7,7 @@ export default function PrivacidadePage() {
   return (
     <article className="space-y-4 text-areia-700">
       <h1 className="titulo text-3xl text-marinho-900">Política de Privacidade</h1>
-      <p className="text-sm text-areia-500">Última atualização: 22 de dezembro de 2026.</p>
+      <p className="text-sm text-areia-500">Última atualização: 28 de dezembro de 2026.</p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Dados que coletamos</h2>
       <p>
@@ -60,12 +60,16 @@ export default function PrivacidadePage() {
         mínimo necessário com fornecedores que operam a infraestrutura, todos atuando como operadores de
         dados: a instituição de pagamento (dados de identificação, para emitir cobranças e executar o
         repasse Pix), o provedor de hospedagem e banco de dados, o provedor de e-mail transacional e a Meta, que entrega
-        os avisos por WhatsApp.
+        os avisos e as mensagens do atendimento por WhatsApp.
       </p>
       <p>
-        Pelo WhatsApp enviamos só avisos sobre os seus serviços, pagamentos e cadastro. Para não receber
+        Por iniciativa nossa, o WhatsApp leva só avisos sobre os seus serviços, pagamentos e cadastro. Para não receber
         mais, responda PARAR a qualquer aviso; os e-mails continuam. A nota e a observação que você mandar
         depois de um serviço ficam na avaliação, que a profissional também vê.
+      </p>
+      <p>
+        Se você escrever para o nosso WhatsApp, guardamos a conversa, o seu número e o nome do seu perfil para
+        poder responder. Só a equipe da plataforma lê essas mensagens.
       </p>
       <p>
         Dados de cartão de crédito <strong>não passam pelos nossos servidores</strong>: o pagamento com
@@ -89,7 +93,7 @@ export default function PrivacidadePage() {
         Dados de conta, enquanto a conta existir. Encerrada a conta, apagamos o que não for necessário
         manter: registros financeiros de serviços pagos ficam cinco anos, por prazo prescricional e
         obrigação fiscal, e os documentos de identidade e comprovantes de residência são apagados em até 30
-        dias do encerramento.
+        dias do encerramento. As conversas do atendimento pelo WhatsApp são apagadas depois de 12 meses.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Cookies</h2>

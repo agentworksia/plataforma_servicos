@@ -5,7 +5,7 @@ import { MARCA } from "@/lib/marca";
 import { enviarAosAdmins, enviarModelo } from "@/lib/whatsapp";
 import { CONTATO, nomeCurto, servico } from "@/lib/whatsapp/avisos";
 import { LABEL_METODO, LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
-import { formatBRL, formatData, formatDuracao, formatInstante, minutosParaHora } from "@/lib/format";
+import { formatBRL, formatData, formatDuracao, formatInstante, formatTelefone, minutosParaHora } from "@/lib/format";
 
 /**
  * Avisos por e-mail: para a profissional, sobre serviço que chegou para ela; para a cliente,
@@ -377,6 +377,30 @@ const TITULO_EVENTO: Record<EventoBooking, string> = {
  * estado atual do serviço: é o que permite reagir a uma recusa sem ficar olhando o
  * painel. Mandado para todos os ADMIN de uma vez, não um por um.
  */
+/** Uma conversa do atendimento ficou com mensagem por ler. Não leva o texto, só quem escreveu. */
+export async function avisarMensagemRecebida(conversaId: string, telefone: string, nomePerfil: string | null): Promise<void> {
+  if (!podeEnviar()) return;
+  try {
+    const cadastro = await db.user.findFirst({ where: { telefone }, select: { name: true } });
+    const quem = cadastro?.name?.trim() || nomePerfil || formatTelefone(telefone);
+    await enviarAosAdmins("admin_nova_mensagem", [quem], telefone);
+
+    const admins = await db.user.findMany({ where: { role: "ADMIN" }, select: { email: true } });
+    const para = admins.map((a) => a.email).filter(Boolean);
+    if (para.length === 0) return;
+    await enviar(
+      para,
+      `Nova mensagem no WhatsApp: ${quem}`,
+      layout(`<p><strong>${esc(quem)}</strong> escreveu para o atendimento. O WhatsApp aceita resposta por 24 horas.</p>`, {
+        texto: "Ler e responder",
+        url: `${env.NEXT_PUBLIC_APP_URL}/admin/atendimento?c=${conversaId}`,
+      }),
+    );
+  } catch (err) {
+    console.error("[aviso] nova mensagem falhou", conversaId, err);
+  }
+}
+
 export async function avisarAdminsDoBooking(
   bookingId: string,
   evento: EventoBooking,

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export type NavItem = { href: string; label: string };
+export type NavItem = { href: string; label: string; contador?: number };
 
 export function PainelNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
@@ -28,6 +28,12 @@ export function PainelNav({ items }: { items: NavItem[] }) {
             )}
           >
             {item.label}
+            {!!item.contador && (
+              <span className="numeros ml-1.5 rounded-full bg-laranja-600 px-1.5 py-0.5 text-xs font-bold text-white">
+                {item.contador}
+                <span className="sr-only"> não lidas</span>
+              </span>
+            )}
           </Link>
         );
       })}

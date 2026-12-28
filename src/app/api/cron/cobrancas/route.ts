@@ -10,6 +10,7 @@ import { renovarFaturas, sincronizarStatusDasAssinaturas } from "@/lib/assinatur
 import { getSetting } from "@/lib/settings";
 import { comTrava } from "@/lib/trava";
 import { conferirLiberacao, preparar } from "@/lib/whatsapp";
+import { apagarConversasAntigas } from "@/lib/whatsapp/atendimento";
 import { avisarRepasse, lembrarVespera } from "@/lib/whatsapp/avisos";
 
 export const maxDuration = 60;
@@ -82,6 +83,7 @@ async function rodar() {
     assinaturas: await etapa("assinaturas", sincronizarStatusDasAssinaturas),
     renovacoes: await etapa("renovacoes", () => renovarFaturas()),
     vesperas: await etapa("vesperas", lembrarVespera),
+    conversasApagadas: await etapa("conversasApagadas", apagarConversasAntigas),
     whatsapp: await etapa("whatsapp", preparar),
     whatsappLiberacao: await etapa("whatsappLiberacao", conferirLiberacao),
   };

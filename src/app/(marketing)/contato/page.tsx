@@ -24,7 +24,7 @@ export default function ContatoPage() {
           >
             <h2 className="titulo-secao text-lg text-marinho-900">WhatsApp</h2>
             <p className="mt-1 numeros text-areia-800">{ATENDIMENTO.whatsapp.exibicao}</p>
-            <p className="mt-2 text-sm text-areia-600">Atendimento de segunda a sábado, das 8h às 20h.</p>
+            <p className="mt-2 text-sm text-areia-600">Atendimento {ATENDIMENTO.horario}.</p>
           </a>
         )}
 
@@ -38,7 +38,7 @@ export default function ContatoPage() {
         </a>
       </div>
       <p className="text-sm text-areia-600">
-        Os avisos de agendamento e pagamento saem por um WhatsApp automático, que não é lido pela equipe.
+        Os avisos de agendamento e pagamento saem deste mesmo WhatsApp. Você pode responder a eles para falar com a equipe.
       </p>
 
       <h2 className="mt-8 titulo-secao text-xl text-areia-900">Problemas durante um serviço</h2>

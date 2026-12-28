@@ -311,12 +311,16 @@ Regras de negócio que não são óbvias pelo código:
   dias finais do acesso. As notificações do Asaas estão desligadas e `checkoutUrl`/`pixCopiaCola`
   guardavam para sempre a fatura do primeiro mês. Hoje esses campos só têm fatura em aberto: pagar
   ou cancelar os zera. Ela recebe e-mail quando a fatura aparece, na véspera e no fim do acesso.
-- **WhatsApp automático** (`lib/whatsapp`, direto na Cloud API da Meta, número (41) 99136-0162). Catorze
+- **WhatsApp automático** (`lib/whatsapp`, direto na Cloud API da Meta, número (41) 99136-0162). Quinze
   modelos em `modelos.ts`; `preparar`, no cron, registra o número e cadastra os que faltam de hora
   em hora até a Meta aprovar. **Texto aprovado não se edita no código**: use nome novo. O e-mail
   continua saindo junto. `Setting.WHATSAPP_ENVIO` manda: `desligado` (padrão), `ligado` ou um
-  celular, e aí só ele recebe. Ninguém lê o número: quem escreve recebe uma resposta por dia
-  (`api/webhooks/whatsapp`), e PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+  celular, e aí só ele recebe. PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+- **O mesmo número atende o público** em `/admin/atendimento` (desde 28/12/2026). O que não é botão, PARAR/VOLTAR
+  nem observação de nota vira `ConversaWhatsapp`/`MensagemWhatsapp` (`lib/whatsapp/atendimento.ts`). Texto livre só
+  até 24 h depois da última mensagem da pessoa, e cada resposta pode ser cobrada. Só texto: mídia recebe pedido para escrever.
+  As mensagens são apagadas com 12 meses, prazo prometido na política de privacidade. Tabela nova precisa de
+  `ENABLE ROW LEVEL SECURITY` na migration, senão a API do Supabase a expõe.
 - **`conferirLiberacao`** (no cron, de hora em hora) pergunta à Meta se a conta pode enviar e registra o
   motivo no log. O botão "Reenviar avisos" de `/admin/agendamentos` repete cobrança e designação de
   serviço em `AGUARDANDO_PAGAMENTO`, no máximo uma vez a cada 10 minutos.
@@ -332,8 +336,8 @@ Regras de negócio que não são óbvias pelo código:
   cancelou, não pagou no prazo, série encerrada ou admin trocou a profissional.
 - **Endereço completo só sai em `prof_servico_confirmado`**, com o serviço aceito e pago. Oferta e
   designação mostram bairro e cidade. O admin vê o endereço em `/admin/agendamentos`.
-- **O contato com pessoas sai de `ATENDIMENTO`** (`lib/marca.ts`): e-mail enquanto não houver um
-  segundo número. Quando houver, preencha `WHATSAPP_ATENDIMENTO` e todas as telas mudam.
+- **O contato com pessoas sai de `ATENDIMENTO`** (`lib/marca.ts`). `WHATSAPP_ATENDIMENTO = null` volta
+  todas as telas para o e-mail.
 - **A plataforma não abre subconta Asaas** (desde 03/12/2026). O Asaas cobra **R$ 12,90 por
   conta criada** — confirmado no extrato, duas cobranças em 28 e 29/11/2026 — e, desde que o
   repasse sai por Pix na chave pessoal dela, a subconta não tinha uso nenhum no fluxo de

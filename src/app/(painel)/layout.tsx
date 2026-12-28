@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/dal";
 import { logoutAction } from "@/lib/auth/actions";
 import { Logo } from "@/components/marca";
@@ -23,6 +24,7 @@ const NAV_POR_PAPEL: Record<Role, NavItem[]> = {
   ADMIN: [
     { href: "/admin", label: "Visão geral" },
     { href: "/admin/dashboards", label: "Dashboards" },
+    { href: "/admin/atendimento", label: "Atendimento" },
     { href: "/admin/clientes", label: "Clientes" },
     { href: "/admin/profissionais", label: "Profissionais" },
     { href: "/admin/ranking", label: "Ranking" },
@@ -36,6 +38,8 @@ const NAV_POR_PAPEL: Record<Role, NavItem[]> = {
 
 export default async function PainelLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
+  const porLer = user.role === "ADMIN" ? await db.conversaWhatsapp.count({ where: { naoLidas: { gt: 0 } } }) : 0;
+  const itens = NAV_POR_PAPEL[user.role].map((i) => (i.href === "/admin/atendimento" ? { ...i, contador: porLer } : i));
 
   return (
     // Fundo opaco de propósito: o painel mostra valores e datas, e a marca d'água do
@@ -54,7 +58,7 @@ export default async function PainelLayout({ children }: { children: ReactNode }
           </div>
         </div>
         <div className="mx-auto max-w-6xl px-4 pb-2">
-          <PainelNav items={NAV_POR_PAPEL[user.role]} />
+          <PainelNav items={itens} />
         </div>
       </header>
 

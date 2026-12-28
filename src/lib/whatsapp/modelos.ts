@@ -105,6 +105,11 @@ export const MODELOS = {
     exemplo: ["Serviço cancelado", "Diária de limpeza padrão", "Batel, Curitiba", "12 de janeiro de 2027 às 08:00", "Marina", "Rosângela"],
     painel: "admin",
   },
+  admin_nova_mensagem: {
+    texto: "Aviso da administração: {{1}} escreveu para o atendimento da Prime Diárias. Abra o painel para ler e responder.",
+    exemplo: ["Marina"],
+    painel: "admin",
+  },
   prof_repasse_enviado: {
     texto:
       "Olá, {{1}}! Enviamos seu repasse de {{2}} por Pix, referente ao serviço de {{3}}. O prazo de crédito depende do seu banco.",

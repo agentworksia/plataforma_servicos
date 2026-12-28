@@ -740,6 +740,48 @@ model WebhookEvento {
   @@map("webhook_eventos")
 }
 
+/// Atendimento pelo WhatsApp: uma conversa por celular.
+model ConversaWhatsapp {
+  id               String   @id @default(cuid())
+  // DDD + número, igual a `User.telefone`; número de fora do Brasil fica como a Meta manda.
+  telefone         String   @unique
+  // Identificador da Meta, para onde a resposta vai: celular antigo vem sem o nono dígito.
+  waId             String
+  nomePerfil       String?
+  naoLidas         Int      @default(0)
+  ultimaRecebidaEm DateTime
+  ultimaMensagemEm DateTime
+  criadoEm         DateTime @default(now())
+
+  mensagens MensagemWhatsapp[]
+
+  @@index([ultimaMensagemEm])
+  @@map("conversas_whatsapp")
+}
+
+enum StatusMensagem {
+  ENVIADA
+  ENTREGUE
+  LIDA
+  FALHOU
+}
+
+model MensagemWhatsapp {
+  id         String          @id @default(cuid())
+  conversaId String
+  waId       String?         @unique
+  // Quem da equipe escreveu; `null` é mensagem da pessoa.
+  autor      String?
+  texto      String
+  status     StatusMensagem?
+  criadoEm   DateTime        @default(now())
+
+  conversa ConversaWhatsapp @relation(fields: [conversaId], references: [id], onDelete: Cascade)
+
+  @@index([conversaId, criadoEm])
+  @@map("mensagens_whatsapp")
+}
+
 model Setting {
   chave        String   @id
   valor        String

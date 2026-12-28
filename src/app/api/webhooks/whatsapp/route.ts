@@ -3,23 +3,15 @@ import { NextResponse } from "next/server";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { MARCA } from "@/lib/marca";
 import { celularLocal, configurado, primeiraVez, responder } from "@/lib/whatsapp";
+import { atualizarEntrega, receberMensagem } from "@/lib/whatsapp/atendimento";
 import { guardarObservacao, responderBotao } from "@/lib/whatsapp/respostas";
 
 /**
- * Mensagens recebidas no WhatsApp automático. Ninguém lê este número: quem escreve recebe uma
- * resposta por dia dizendo onde falar com a equipe. PARAR e VOLTAR controlam os avisos.
- * Os botões de oferta e de avaliação agem na plataforma. Fora a observação da avaliação, o texto
- * da pessoa não é guardado nem vai para o log.
+ * Mensagens recebidas no WhatsApp. PARAR e VOLTAR controlam os avisos, os botões de oferta e de
+ * avaliação agem na plataforma, e todo o resto vira conversa em /admin/atendimento. O texto da
+ * pessoa nunca vai para o log.
  */
-
-const RESPOSTA = `Olá! Este é o canal automático de avisos da ${MARCA.nome}, e as mensagens enviadas aqui não são lidas pela equipe.
-
-Para falar com a administração, escreva para ${MARCA.contato.email}.
-Para ver seus agendamentos e pagamentos, acesse ${env.NEXT_PUBLIC_APP_URL?.replace(/^https?:\/\//, "")}.
-
-Para não receber mais avisos por aqui, responda PARAR.`;
 
 function iguais(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -37,13 +29,29 @@ export async function GET(request: Request) {
   return new NextResponse(q.get("hub.challenge") ?? "", { headers: { "Content-Type": "text/plain" } });
 }
 
+/** A mensagem não chegou ao banco: só neste caso vale a Meta mandar de novo. */
+class NaoGuardada extends Error {}
+
+type Midia = { caption?: string };
+type Mensagem = {
+  id?: string;
+  from?: string;
+  type?: string;
+  text?: { body?: string };
+  button?: { payload?: string; text?: string };
+  image?: Midia;
+  video?: Midia;
+  document?: Midia;
+};
+
 type Corpo = {
   entry?: Array<{
     changes?: Array<{
       value?: {
         metadata?: { phone_number_id?: string };
-        messages?: Array<{ id?: string; from?: string; type?: string; text?: { body?: string }; button?: { payload?: string } }>;
-        statuses?: Array<{ status?: string; errors?: Array<{ code?: number; title?: string; error_data?: { details?: string } }> }>;
+        contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
+        messages?: Mensagem[];
+        statuses?: Array<{ id?: string; status?: string; errors?: Array<{ code?: number; title?: string; error_data?: { details?: string } }> }>;
       };
     }>;
   }>;
@@ -64,27 +72,45 @@ export async function POST(request: Request) {
     return NextResponse.json({ erro: "corpo inválido" }, { status: 400 });
   }
 
+  let perdeu = false;
   for (const { value } of (corpo.entry ?? []).flatMap((e) => e.changes ?? [])) {
     if (value?.metadata?.phone_number_id !== env.WHATSAPP_PHONE_NUMBER_ID) continue;
     for (const s of value?.statuses ?? []) {
       if (s.status === "failed") console.error("[whatsapp] não entregue:", s.errors?.[0]?.code, s.errors?.[0]?.title, s.errors?.[0]?.error_data?.details ?? "");
+      if (s.id && s.status) {
+        await atualizarEntrega(s.id, s.status).catch((err) =>
+          console.error("[whatsapp] status não gravado", err instanceof Error ? err.message : err),
+        );
+      }
     }
     for (const m of value?.messages ?? []) {
       if (!m.id || !m.from || !configurado()) continue;
-      // Sempre 200 depois da assinatura: a resposta é cortesia, e um erro nela faria a Meta
-      // reenviar o lote por até 7 dias.
+      const nome = value?.contacts?.find((c) => c.wa_id === m.from)?.profile?.name?.trim().slice(0, 80);
+      const marca = `msg:${createHash("sha256").update(m.id).digest("hex")}`;
       try {
-        await atender(m.id, m.from, m.type === "text" ? (m.text?.body ?? "") : "", m.button?.payload);
+        if (!(await primeiraVez(marca, "RECEBIDA"))) continue;
+        await atender({ ...m, id: m.id, from: m.from }, nome || undefined);
       } catch (err) {
-        console.error("[whatsapp] resposta automática falhou", err instanceof Error ? err.message : err);
+        console.error("[whatsapp] mensagem não processada", err instanceof Error ? err.message : err);
+        if (!(err instanceof NaoGuardada)) continue;
+        perdeu = true;
+        await db.webhookEvento
+          .deleteMany({ where: { provider: "whatsapp", eventoId: marca } })
+          .catch(() => undefined);
       }
     }
   }
+  if (perdeu) return NextResponse.json({ erro: "tente de novo" }, { status: 503 });
   return NextResponse.json({ recebido: true });
 }
 
-async function atender(id: string, de: string, texto: string, botao?: string): Promise<void> {
-  if (!(await primeiraVez(`msg:${createHash("sha256").update(id).digest("hex")}`, "RECEBIDA"))) return;
+async function atender(m: Mensagem & { id: string; from: string }, nomePerfil?: string): Promise<void> {
+  // Reação a uma mensagem e troca de número não são conversa.
+  if (m.type === "reaction" || m.type === "system") return;
+  const de = m.from;
+  const botao = m.button?.payload;
+  const legenda = m.image?.caption ?? m.video?.caption ?? m.document?.caption;
+  const texto = (m.type === "text" ? m.text?.body : (m.button?.text ?? legenda)) ?? "";
 
   const comando = texto.trim().toUpperCase().replace(/[.!]+$/, "");
   const celular = celularLocal(de);
@@ -122,7 +148,9 @@ async function atender(id: string, de: string, texto: string, botao?: string): P
     return;
   }
 
-  const dia = new Date().toISOString().slice(0, 10);
-  const quem = createHash("sha256").update(de).digest("hex").slice(0, 24);
-  if (await primeiraVez(`resposta:${quem}:${dia}`, "RESPOSTA")) await responder(de, RESPOSTA);
+  try {
+    await receberMensagem({ waId: m.id, de, nomePerfil, tipo: botao ? "text" : (m.type ?? "text"), texto });
+  } catch (err) {
+    throw new NaoGuardada(err instanceof Error ? err.message : "erro no banco");
+  }
 }

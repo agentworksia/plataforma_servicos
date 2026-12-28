@@ -24,19 +24,20 @@ export const MARCA = {
 
 /**
  * WhatsApp com pessoas atendendo: só dígitos, com DDI (o formato do link), ou `null` enquanto não
- * houver um. O (41) 99136-0162 não serve: é o número dos avisos automáticos e ninguém lê as
- * respostas. Preencher aqui troca o e-mail pelo WhatsApp em todas as telas e nos documentos.
+ * houver um. É o mesmo número dos avisos automáticos: quem escreve é atendido em /admin/atendimento.
+ * Preencher aqui troca o e-mail pelo WhatsApp em todas as telas e nos documentos.
  */
-const WHATSAPP_ATENDIMENTO: { numero: string; exibicao: string } | null = null as {
-  numero: string;
-  exibicao: string;
-} | null;
+const WHATSAPP_ATENDIMENTO: { numero: string; exibicao: string } | null = {
+  numero: "5541991360162",
+  exibicao: "(41) 99136-0162",
+} as { numero: string; exibicao: string } | null;
 
 /** Onde uma pessoa responde. Use sempre isto nas telas, nunca o canal escrito à mão. */
 export const ATENDIMENTO = {
   whatsapp: WHATSAPP_ATENDIMENTO,
   canal: WHATSAPP_ATENDIMENTO ? "WhatsApp" : "e-mail",
   endereco: WHATSAPP_ATENDIMENTO?.exibicao ?? MARCA.contato.email,
+  horario: "de segunda a sábado, das 8h às 18h",
 };
 
 /** Link para falar com a equipe, com a mensagem já preenchida. */

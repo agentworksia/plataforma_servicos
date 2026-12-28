@@ -103,23 +103,24 @@ export async function enviarModelo(
 }
 
 /** Celulares da administração em Setting.WHATSAPP_ADMINS, separados por vírgula. */
-export async function enviarAosAdmins(modelo: NomeModelo, valores: string[]): Promise<void> {
+export async function enviarAosAdmins(modelo: NomeModelo, valores: string[], menos?: string): Promise<void> {
   if (!configurado()) return;
-  const celulares = (await getSetting("WHATSAPP_ADMINS", "")).split(",").map(celularLocal).filter((c) => c !== null);
+  const celulares = (await getSetting("WHATSAPP_ADMINS", "")).split(",").map(celularLocal).filter((c) => c !== null && c !== menos);
   await Promise.all(
     [...new Set(celulares)].map((telefone) => enviarModelo({ telefone, whatsappRecusadoEm: null }, modelo, valores)),
   );
 }
 
-/** Texto livre: a Meta só entrega até 24 h depois da última mensagem da pessoa. */
-export async function responder(para: string, texto: string): Promise<void> {
-  await chamar(`${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+/** Texto livre: a Meta só entrega até 24 h depois da última mensagem da pessoa. Devolve o id da mensagem. */
+export async function responder(para: string, texto: string): Promise<string | null> {
+  const r = await chamar(`${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
     messaging_product: "whatsapp",
     recipient_type: "individual",
     to: para,
     type: "text",
     text: { preview_url: false, body: texto },
   });
+  return (r.messages as Array<{ id?: string }> | undefined)?.[0]?.id ?? null;
 }
 
 /**
