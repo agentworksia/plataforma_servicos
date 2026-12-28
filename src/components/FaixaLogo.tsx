@@ -13,7 +13,7 @@ const AZUL = '#0f2b4c'; // marinho-800, o mesmo da capa
 const CREME = '#f4f0e8'; // areia-100, o fundo do site
 
 // altura de cada degradê: fino e discreto. Para mudar, mexa só aqui
-const ALTURA = 'clamp(28px, 4vw, 56px)';
+const ALTURA = 'clamp(10px, 1.1vw, 16px)';
 
 // tons da própria marca entre o azul e o branco, com início e fim suaves
 const TONS_AZUL: [string, number][] = [
@@ -24,23 +24,32 @@ const TONS_CREME: [string, number][] = [[CREME, 0], ['#faf8f4', 0.5], ['#ffffff'
 const degrade = (lado: 'bottom' | 'top', tons: [string, number][]) =>
   `linear-gradient(to ${lado}, ${tons.map(([c, p]) => `${c} calc(${ALTURA} * ${p})`).join(', ')}, transparent calc(${ALTURA} + 1px))`;
 
+// A animação reserva espaço vazio acima e abaixo da logo. Aqui ele é recortado (em % da
+// largura), para a faixa ficar rente à logo sem diminuí-la.
+const SOBRA = { completo: '-10.5%', simbolo: '-19%' };
+
+// os grãos que voam até a borda somem aos poucos em vez de serem cortados
+const BORDA = 'linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent)';
+
 export function FaixaLogo({ formato = 'completo', fundo = 'claro', espera = 6, repetir = 5 }: Props) {
   const claro = fundo === 'claro';
   return (
     <section
       aria-label="Prime Diárias"
       style={{
-        overflow: 'hidden',
         // o -1px evita um fio claro entre a faixa e a capa azul, logo abaixo
         marginBottom: -1,
         background: claro
           ? `${degrade('bottom', TONS_CREME)} top / 100% 50% no-repeat, ${degrade('top', TONS_AZUL)} bottom / 100% 50% no-repeat, #fff`
           : AZUL,
-        paddingBlock: claro ? `calc(${ALTURA} + 8px)` : 'clamp(24px, 5vw, 64px)',
       }}
     >
-      <div style={{ maxWidth: formato === 'completo' ? 1040 : 460, marginInline: 'auto' }}>
-        <LogoPrime formato={formato} fundo={fundo} espera={espera} repetir={repetir} caixa={false} />
+      <div style={{ overflow: 'hidden', paddingBlock: `calc(${ALTURA} + 16px)`, maskImage: BORDA, WebkitMaskImage: BORDA }}>
+        <div style={{ maxWidth: formato === 'completo' ? 1040 : 460, marginInline: 'auto' }}>
+          <div style={{ marginBlock: SOBRA[formato] }}>
+            <LogoPrime formato={formato} fundo={fundo} espera={espera} repetir={repetir} caixa={false} />
+          </div>
+        </div>
       </div>
     </section>
   );
