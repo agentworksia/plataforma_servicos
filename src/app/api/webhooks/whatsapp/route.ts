@@ -43,7 +43,7 @@ type Corpo = {
       value?: {
         metadata?: { phone_number_id?: string };
         messages?: Array<{ id?: string; from?: string; type?: string; text?: { body?: string }; button?: { payload?: string } }>;
-        statuses?: Array<{ status?: string; errors?: Array<{ code?: number; title?: string }> }>;
+        statuses?: Array<{ status?: string; errors?: Array<{ code?: number; title?: string; error_data?: { details?: string } }> }>;
       };
     }>;
   }>;
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
   for (const { value } of (corpo.entry ?? []).flatMap((e) => e.changes ?? [])) {
     if (value?.metadata?.phone_number_id !== env.WHATSAPP_PHONE_NUMBER_ID) continue;
     for (const s of value?.statuses ?? []) {
-      if (s.status === "failed") console.error("[whatsapp] não entregue:", s.errors?.[0]?.code, s.errors?.[0]?.title);
+      if (s.status === "failed") console.error("[whatsapp] não entregue:", s.errors?.[0]?.code, s.errors?.[0]?.title, s.errors?.[0]?.error_data?.details ?? "");
     }
     for (const m of value?.messages ?? []) {
       if (!m.id || !m.from || !configurado()) continue;

@@ -211,3 +211,30 @@ export async function preparar(): Promise<Record<string, string> | null> {
   if (completo) await primeiraVez(`pronto:${versao}`, "PREPARO");
   return situacao;
 }
+
+type Entidade = {
+  entity_type?: string;
+  can_send_message?: string;
+  errors?: Array<{ error_code?: number; error_description?: string; possible_solution?: string }>;
+  additional_info?: string[];
+};
+
+/**
+ * Pergunta à Meta, de hora em hora, se a conta pode enviar. O envio barrado só devolve um
+ * código genérico; aqui vem o motivo e a solução sugerida.
+ */
+export async function conferirLiberacao(): Promise<string | null> {
+  if (!configurado()) return null;
+  if (!(await primeiraVez(`liberacao:${new Date().toISOString().slice(0, 13)}`, "LIBERACAO"))) return null;
+  const r = await chamar(`${env.WHATSAPP_PHONE_NUMBER_ID}?fields=health_status`);
+  const saude = r.health_status as { can_send_message?: string; entities?: Entidade[] } | undefined;
+  const motivos = (saude?.entities ?? [])
+    .filter((e) => e.can_send_message !== "AVAILABLE")
+    .map((e) => {
+      const erros = (e.errors ?? []).map((x) => `${x.error_code} ${x.error_description} Solução: ${x.possible_solution}`);
+      return `${e.entity_type} ${e.can_send_message}: ${[...erros, ...(e.additional_info ?? [])].join(" | ")}`;
+    });
+  const resumo = [saude?.can_send_message ?? "sem resposta", ...motivos].join(" || ");
+  if (saude?.can_send_message !== "AVAILABLE") console.warn("[whatsapp] liberação:", resumo);
+  return resumo;
+}
