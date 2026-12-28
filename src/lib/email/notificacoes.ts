@@ -163,6 +163,7 @@ export async function avisarDesignacao(bookingId: string): Promise<void> {
         duracaoMinutos: true,
         repasseProfissional: true,
         recusaAte: true,
+        status: true,
         address: { select: { bairro: true, cidade: true } },
         professional: { select: { user: { select: { ...CONTATO, email: true } } } },
       },
@@ -180,7 +181,7 @@ export async function avisarDesignacao(bookingId: string): Promise<void> {
     }
 
     const prazo = b.recusaAte
-      ? `<p>Se você <strong>não puder atender</strong>, recuse até <strong>${formatInstante(b.recusaAte)}</strong> — a cliente já pagou, e quanto antes você avisar, mais tempo temos para encontrar outra profissional. Recusar não prejudica você em nada.</p>`
+      ? `<p>Se você <strong>não puder atender</strong>, recuse até <strong>${formatInstante(b.recusaAte)}</strong>${b.status === "AGENDADO" ? " — a cliente já pagou, e quanto antes" : ". Quanto antes"} você avisar, mais tempo temos para encontrar outra profissional. Recusar não prejudica você em nada.</p>`
       : `<p>Se você não puder atender, avise a plataforma o quanto antes.</p>`;
 
     await enviar(

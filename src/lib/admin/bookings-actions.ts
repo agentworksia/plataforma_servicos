@@ -6,9 +6,10 @@ import { requireRole } from "@/lib/auth/dal";
 import { atribuirProximaDaFila } from "@/lib/matching";
 import { criarCobrancaDoAceite } from "@/lib/bookings/cobranca";
 import { estornarPagamento } from "@/lib/bookings/estorno";
-import { avisarDesignacao, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { avisarCobrancaACliente, avisarDesignacao, avisarServicoRetirado } from "@/lib/email/notificacoes";
 import { HORAS_PARA_RECUSAR, prazoDeRecusa } from "@/lib/bookings/designacao";
 import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
+import { primeiraVez } from "@/lib/whatsapp";
 import type { BookingStatus } from "@/generated/prisma/enums";
 
 export type AdminBookingState = { erro?: string; ok?: string } | undefined;
@@ -25,6 +26,50 @@ export async function reprocessarFila(_prev: AdminBookingState, formData: FormDa
   revalidatePath("/admin/agendamentos");
   revalidatePath("/admin/aguardando");
   return r.status === "OFERTA_ENVIADA" ? { ok: "Oferta enviada ao próximo da fila." } : { erro: "Nenhuma profissional elegível no momento." };
+}
+
+/** Repete os avisos de um serviço que ainda espera a cliente pagar. Não muda prazo nem cobrança. */
+export async function reenviarAvisos(_prev: AdminBookingState, formData: FormData): Promise<AdminBookingState> {
+  await requireRole("ADMIN");
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const b = await db.booking.findUnique({
+    where: { id: bookingId },
+    select: {
+      status: true,
+      pagamentoExpiraEm: true,
+      professionalId: true,
+      recusaAte: true,
+      recebimentoConfirmadoEm: true,
+      payment: { select: { status: true } },
+    },
+  });
+  const agora = new Date();
+  if (
+    b?.status !== "AGUARDANDO_PAGAMENTO" ||
+    b.payment?.status !== "PENDENTE" ||
+    !b.pagamentoExpiraEm ||
+    b.pagamentoExpiraEm <= agora
+  ) {
+    return { erro: "Este serviço não está mais aguardando pagamento. Atualize a página." };
+  }
+
+  // Cada aviso entregue é cobrado pela Meta: um segundo clique não pode mandar tudo de novo.
+  const janela = Math.floor(agora.getTime() / (10 * 60_000));
+  if (!(await primeiraVez(`reenvio:${bookingId}:${janela}`, "AVISO"))) {
+    return { erro: "Os avisos acabaram de ser reenviados. Espere 10 minutos para repetir." };
+  }
+
+  const profissionalPendente =
+    !!b.professionalId && !b.recebimentoConfirmadoEm && !!b.recusaAte && b.recusaAte > agora;
+  await Promise.all([
+    avisarCobrancaACliente(bookingId, "NOVA"),
+    profissionalPendente ? avisarDesignacao(bookingId) : undefined,
+  ]);
+  return {
+    ok: profissionalPendente
+      ? "Avisos reenviados à cliente (pagar) e à profissional (confirmar)."
+      : "Aviso reenviado à cliente (pagar). A profissional não tem nada a confirmar agora.",
+  };
 }
 
 export async function tentarEstorno(_prev: AdminBookingState, formData: FormData): Promise<AdminBookingState> {

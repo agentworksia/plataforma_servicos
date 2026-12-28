@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-type Estado = { erro?: string } | undefined;
+type Estado = { erro?: string; ok?: string } | undefined;
 type Acao = (prev: Estado, formData: FormData) => Promise<Estado>;
 
 export function ActionForm({
@@ -40,6 +40,7 @@ export function ActionForm({
         {pending ? pendingLabel : submitLabel}
       </Button>
       {state?.erro && <p className="text-sm text-red-600">{state.erro}</p>}
+      {state?.ok && <p role="status" className="text-sm text-marinho-700">{state.ok}</p>}
     </form>
   );
 }

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatDuracao, formatData, formatBRL, formatEndereco, minutosParaHora } from "@/lib/format";
 import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
-import { reprocessarFila } from "@/lib/admin/bookings-actions";
+import { reenviarAvisos, reprocessarFila } from "@/lib/admin/bookings-actions";
 import { preparaOpcoesDeDesignacao } from "@/lib/admin/designacao";
 import { DesignarProfissional } from "../designar-profissional";
 import { ActionForm } from "@/components/action-form";
@@ -153,6 +153,11 @@ export default async function AdminAgendamentosPage({ searchParams }: { searchPa
                 <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-areia-100 pt-3">
                   {b.status === "AGUARDANDO_PROFISSIONAL" && (
                     <ActionForm action={reprocessarFila} submitLabel="Reprocessar fila" variant="outline" size="sm" className="space-y-0">
+                      <input type="hidden" name="bookingId" value={b.id} />
+                    </ActionForm>
+                  )}
+                  {b.status === "AGUARDANDO_PAGAMENTO" && (
+                    <ActionForm action={reenviarAvisos} submitLabel="Reenviar avisos" variant="outline" size="sm" className="space-y-0">
                       <input type="hidden" name="bookingId" value={b.id} />
                     </ActionForm>
                   )}
