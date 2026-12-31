@@ -5,8 +5,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
 import { FUSO } from "@/lib/format";
-import { avisarAdminsDoBooking } from "@/lib/email/notificacoes";
-import { avisarConclusao } from "@/lib/whatsapp/avisos";
+import { avisarAdminsDoBooking, avisarConclusao } from "@/lib/email/notificacoes";
 import type { PaymentStatus } from "@/generated/prisma/enums";
 
 export type ServicoState = { erro?: string } | undefined;

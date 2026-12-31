@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { atualizarAviso } from "@/lib/avisos/registro";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { celularLocal, configurado, primeiraVez, responder } from "@/lib/whatsapp";
@@ -51,7 +52,12 @@ type Corpo = {
         metadata?: { phone_number_id?: string };
         contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
         messages?: Mensagem[];
-        statuses?: Array<{ id?: string; status?: string; errors?: Array<{ code?: number; title?: string; error_data?: { details?: string } }> }>;
+        statuses?: Array<{
+          id?: string;
+          status?: string;
+          recipient_id?: string;
+          errors?: Array<{ code?: number; title?: string; error_data?: { details?: string } }>;
+        }>;
       };
     }>;
   }>;
@@ -76,11 +82,22 @@ export async function POST(request: Request) {
   for (const { value } of (corpo.entry ?? []).flatMap((e) => e.changes ?? [])) {
     if (value?.metadata?.phone_number_id !== env.WHATSAPP_PHONE_NUMBER_ID) continue;
     for (const s of value?.statuses ?? []) {
-      if (s.status === "failed") console.error("[whatsapp] não entregue:", s.errors?.[0]?.code, s.errors?.[0]?.title, s.errors?.[0]?.error_data?.details ?? "");
-      if (s.id && s.status) {
-        await atualizarEntrega(s.id, s.status).catch((err) =>
-          console.error("[whatsapp] status não gravado", err instanceof Error ? err.message : err),
-        );
+      const erro = s.errors?.[0];
+      const falhou = s.status === "failed";
+      if (falhou) console.error("[whatsapp] não entregue:", erro?.code, erro?.title, erro?.error_data?.details ?? "");
+      if (!s.id || !s.status) continue;
+      const falha = falhou
+        ? {
+            destino: s.recipient_id ? (celularLocal(s.recipient_id) ?? s.recipient_id) : null,
+            codigo: erro?.code,
+            motivo: erro?.error_data?.details ?? erro?.title ?? "A Meta não informou o motivo.",
+          }
+        : null;
+      try {
+        await atualizarEntrega(s.id, s.status);
+        await atualizarAviso(s.id, s.status, falha);
+      } catch (err) {
+        console.error("[whatsapp] status não gravado", err instanceof Error ? err.message : err);
       }
     }
     for (const m of value?.messages ?? []) {

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { payments } from "@/lib/payments";
-import { avisarRepasse } from "@/lib/whatsapp/avisos";
+import { avisarRepasse } from "@/lib/email/notificacoes";
 
 export type PayoutState = { erro?: string; ok?: string } | undefined;
 

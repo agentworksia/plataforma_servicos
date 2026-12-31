@@ -328,6 +328,13 @@ Regras de negócio que não são óbvias pelo código:
   1 a 5. A regra é a mesma do painel (`professionals/ofertas.ts`, `bookings/avaliacao.ts`). Depois da nota, a
   próxima mensagem em 24 h vira a observação. Não há grupo: a Meta só permite grupo criado pela API, com
   conta oficial verificada e até 8 pessoas, e não aceita grupo que já existe.
+- **Todo aviso fica em `AvisoEnviado`** por 6 meses (`lib/avisos/registro.ts`), prazo prometido na política de privacidade:
+  e-mail e WhatsApp, ligado ao serviço. O webhook da Meta completa com entregue, lido ou recusado; e-mail só diz
+  "enviado", porque não há webhook do Resend. Falhas aparecem em `/admin/avisos`. Nada é reenviado sozinho.
+- **O admin edita, cancela e exclui** em `/admin/agendamentos` e `/admin/aguardando` (`lib/admin/gestao-actions.ts`).
+  Excluir só vale sem pagamento; com dinheiro, cancela-se. Mudar o horário reabre o prazo de recusa da profissional.
+  Existindo cobrança, o valor não muda.
+- **Prazo de pagamento vencido com a data já passada cancela o serviço** (`canceladoPor: "SISTEMA"`); antes da data, volta à fila.
 - **A Meta cobra por aviso entregue**, inclusive dentro da janela de 24 h desde 01/10/2026. Texto livre tem
   1.000 por mês grátis.
 - **Os administradores não têm telefone no cadastro**: os celulares deles ficam em `Setting.WHATSAPP_ADMINS`,

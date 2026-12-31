@@ -9,8 +9,11 @@ import { estornarPagamento } from "@/lib/bookings/estorno";
 import { avisarCobrancaACliente, avisarDesignacao, avisarServicoRetirado } from "@/lib/email/notificacoes";
 import { HORAS_PARA_RECUSAR, prazoDeRecusa } from "@/lib/bookings/designacao";
 import { cobrancaJaValendo, estaEmDia } from "@/lib/assinaturas";
+import { instanteDoServico } from "@/lib/format";
 import { primeiraVez } from "@/lib/whatsapp";
 import type { BookingStatus } from "@/generated/prisma/enums";
+
+const DATA_PASSOU = "A data deste serviço já passou. Edite a data antes, ou cancele ou exclua o agendamento.";
 
 export type AdminBookingState = { erro?: string; ok?: string } | undefined;
 
@@ -19,8 +22,9 @@ export async function reprocessarFila(_prev: AdminBookingState, formData: FormDa
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return { erro: "Agendamento inválido." };
 
-  const b = await db.booking.findUnique({ where: { id: bookingId }, select: { status: true } });
+  const b = await db.booking.findUnique({ where: { id: bookingId }, select: { status: true, data: true, inicioMin: true } });
   if (!b || b.status !== "AGUARDANDO_PROFISSIONAL") return { erro: "Só dá para reprocessar quem está aguardando." };
+  if (instanteDoServico(b.data, b.inicioMin) <= new Date()) return { erro: DATA_PASSOU };
 
   const r = await atribuirProximaDaFila(bookingId);
   revalidatePath("/admin/agendamentos");
@@ -116,6 +120,7 @@ export async function atribuirManualmente(_prev: AdminBookingState, formData: Fo
   if (!DESIGNAVEL.includes(dados.status)) {
     return { erro: "Só dá para designar ou trocar enquanto o serviço aguarda ou está agendado — não um em andamento, concluído ou cancelado." };
   }
+  if (instanteDoServico(dados.data, dados.inicioMin) <= new Date()) return { erro: DATA_PASSOU };
   if (dados.professionalId === professionalId) {
     return { erro: "Essa profissional já é a designada deste serviço." };
   }

@@ -11,7 +11,9 @@ import { getSetting } from "@/lib/settings";
 import { comTrava } from "@/lib/trava";
 import { conferirLiberacao, preparar } from "@/lib/whatsapp";
 import { apagarConversasAntigas } from "@/lib/whatsapp/atendimento";
-import { avisarRepasse, lembrarVespera } from "@/lib/whatsapp/avisos";
+import { apagarAvisosAntigos } from "@/lib/avisos/registro";
+import { avisarRepasse } from "@/lib/email/notificacoes";
+import { lembrarVespera } from "@/lib/whatsapp/avisos";
 
 export const maxDuration = 60;
 
@@ -84,6 +86,7 @@ async function rodar() {
     renovacoes: await etapa("renovacoes", () => renovarFaturas()),
     vesperas: await etapa("vesperas", lembrarVespera),
     conversasApagadas: await etapa("conversasApagadas", apagarConversasAntigas),
+    avisosApagados: await etapa("avisosApagados", apagarAvisosAntigos),
     whatsapp: await etapa("whatsapp", preparar),
     whatsappLiberacao: await etapa("whatsappLiberacao", conferirLiberacao),
   };

@@ -2,12 +2,12 @@ import "server-only";
 import { db } from "@/lib/db";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
 import type { ResultadoEstorno } from "@/lib/bookings/estorno";
-import { formatBRL, formatData, formatEndereco, hojeEmBrasilia, minutosAgoraEmBrasilia, minutosParaHora } from "@/lib/format";
+import { formatData, formatEndereco, hojeEmBrasilia, minutosAgoraEmBrasilia, minutosParaHora } from "@/lib/format";
 import { configurado, enviarModelo, primeiraVez } from "./index";
 
 /**
- * Avisos que só existem no WhatsApp. Cobrança, oferta e designação têm e-mail e saem juntos em
- * lib/email/notificacoes.ts. Nenhuma função aqui lança.
+ * Avisos que só existem no WhatsApp. Os que também têm e-mail (cobrança, oferta, designação,
+ * conclusão, repasse, cancelamento) saem juntos em lib/email/notificacoes.ts. Nenhuma função aqui lança.
  */
 
 export const CONTATO = { name: true, telefone: true, whatsappRecusadoEm: true } as const;
@@ -28,6 +28,7 @@ function buscar(bookingId: string) {
   return db.booking.findUnique({
     where: { id: bookingId },
     select: {
+      id: true,
       tipoServico: true,
       data: true,
       inicioMin: true,
@@ -54,7 +55,7 @@ async function confirmarParaProfissional(b: Servico): Promise<void> {
     `${minutosParaHora(b.inicioMin)} às ${minutosParaHora(b.inicioMin + b.duracaoMinutos)}`,
     formatEndereco(b.address) + (b.address.referencia ? ` (${b.address.referencia})` : ""),
     nomeCurto(b.client.user.name),
-  ]);
+  ], [], b.id);
 }
 
 /** Serviço já pago que mudou de profissional: a nova também precisa do endereço. */
@@ -75,30 +76,8 @@ export function avisarPagamentoConfirmado(bookingId: string): Promise<void> {
     await Promise.all([
       enviarModelo(cliente, "cliente_pagamento_confirmado", [
         nomeCurto(cliente.name), nomeCurto(prof.name), dia, minutosParaHora(b.inicioMin),
-      ]),
+      ], [], bookingId),
       confirmarParaProfissional(b),
-    ]);
-  });
-}
-
-export function avisarConclusao(bookingId: string): Promise<void> {
-  return semLancar("conclusão", async () => {
-    const b = await buscar(bookingId);
-    if (!b?.professional) return;
-    const cliente = b.client.user;
-    await enviarModelo(cliente, "cliente_servico_concluido", [
-      nomeCurto(cliente.name), servico(b.tipoServico), nomeCurto(b.professional.user.name),
-    ], [5, 4, 3, 2, 1].map((nota) => `nota:${bookingId}:${nota}`));
-  });
-}
-
-export function avisarCancelamento(bookingId: string, situacaoDoValor: string): Promise<void> {
-  return semLancar("cancelamento", async () => {
-    const b = await buscar(bookingId);
-    if (!b) return;
-    const cliente = b.client.user;
-    await enviarModelo(cliente, "cliente_cancelamento", [
-      nomeCurto(cliente.name), servico(b.tipoServico), formatData(b.data), situacaoDoValor,
     ]);
   });
 }
@@ -117,19 +96,6 @@ export function avisarAprovacao(professionalId: string): Promise<void> {
       select: { user: { select: CONTATO } },
     });
     if (p) await enviarModelo(p.user, "prof_cadastro_aprovado", [nomeCurto(p.user.name)]);
-  });
-}
-
-/** Só com o Pix confirmado pelo banco. A marca evita repetir se duas telas confirmarem juntas. */
-export function avisarRepasse(payoutId: string): Promise<void> {
-  return semLancar("repasse", async () => {
-    const p = await db.payout.findUnique({
-      where: { id: payoutId },
-      select: { valor: true, booking: { select: { data: true } }, professional: { select: { user: { select: CONTATO } } } },
-    });
-    if (!p || !(await primeiraVez(`repasse:${payoutId}`, "AVISO"))) return;
-    const prof = p.professional.user;
-    await enviarModelo(prof, "prof_repasse_enviado", [nomeCurto(prof.name), formatBRL(p.valor), formatData(p.booking.data)]);
   });
 }
 
@@ -155,7 +121,7 @@ export async function lembrarVespera(): Promise<number> {
     const cliente = b.client.user;
     await enviarModelo(cliente, "cliente_lembrete_vespera", [
       nomeCurto(cliente.name), servico(b.tipoServico), minutosParaHora(b.inicioMin), nomeCurto(b.professional?.user.name),
-    ]);
+    ], [], b.id);
     enviados++;
   }
   return enviados;

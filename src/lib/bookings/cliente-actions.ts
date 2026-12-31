@@ -5,12 +5,12 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
-import { avisarAdminsDoBooking, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { avisarAdminsDoBooking, avisarCancelamento, avisarServicoRetirado } from "@/lib/email/notificacoes";
 import { avaliar } from "@/lib/bookings/avaliacao";
 import { payments } from "@/lib/payments";
 import { confirmarPagamentoDeServico } from "@/lib/bookings/cobranca";
 import { cancelarComPolitica, HORAS_MINIMAS_PARA_CANCELAR, situacaoDoCancelamento } from "@/lib/bookings/cancelamento";
-import { avisarCancelamento, situacaoDoValor } from "@/lib/whatsapp/avisos";
+import { situacaoDoValor } from "@/lib/whatsapp/avisos";
 
 export type BookingClienteState = { erro?: string } | undefined;
 

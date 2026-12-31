@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { avisosQueNaoChegaram } from "@/lib/avisos/registro";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
@@ -10,12 +11,13 @@ const CARTAO =
 
 export default async function AdminPage() {
   await requireRole("ADMIN");
-  const [cadastros, semProfissional, semPagamento, devolucoes, repasses] = await Promise.all([
+  const [cadastros, semProfissional, semPagamento, devolucoes, repasses, recusados] = await Promise.all([
     db.professionalProfile.count({ where: { status: "PENDENTE" } }),
     db.booking.count({ where: { status: "AGUARDANDO_PROFISSIONAL" } }),
     db.booking.count({ where: { status: "AGUARDANDO_PAGAMENTO" } }),
     db.payment.count({ where: { status: "REEMBOLSO_RECUSADO" } }),
     db.payout.count({ where: { status: "PENDENTE" } }),
+    avisosQueNaoChegaram(24),
   ]);
 
   const cartoes = [
@@ -53,6 +55,16 @@ export default async function AdminPage() {
         >
           {devolucoes === 1 ? "1 devolução foi recusada" : `${devolucoes} devoluções foram recusadas`} pelo Asaas. Ver
           motivo e tentar de novo.
+        </Link>
+      )}
+
+      {recusados > 0 && (
+        <Link
+          href="/admin/avisos"
+          className="mt-6 block rounded-xl border border-laranja-200 bg-laranja-50 p-4 text-sm font-medium text-laranja-700"
+        >
+          {recusados === 1 ? "1 aviso não chegou" : `${recusados} avisos não chegaram`} nas últimas
+          24 horas. Ver quem ficou sem aviso e o motivo.
         </Link>
       )}
 

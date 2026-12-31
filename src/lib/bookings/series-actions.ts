@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getSettingNumber } from "@/lib/settings";
-import { avisarAdminsDoBooking, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { avisarAdminsDoBooking, avisarCancelamento, avisarServicoRetirado } from "@/lib/email/notificacoes";
 import { cancelarComPolitica } from "@/lib/bookings/cancelamento";
 import { formatDataCurta } from "@/lib/format";
-import { avisarCancelamento } from "@/lib/whatsapp/avisos";
 
 export type SerieState = { erro?: string } | undefined;
 

@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { payments } from "@/lib/payments";
 import { exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
-import { avisarCobrancaACliente, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { avisarCancelamento, avisarCobrancaACliente, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { instanteDoServico } from "@/lib/format";
 import { avisarNovaProfissional, avisarPagamentoConfirmado } from "@/lib/whatsapp/avisos";
 
 /** Horas que a cliente tem para pagar depois que a profissional aceita. */
@@ -178,13 +179,14 @@ export async function confirmarPagamentoDeServico(providerId: string): Promise<v
 }
 
 /**
- * Devolve à fila os agendamentos aceitos cuja cliente não pagou no prazo.
+ * Devolve à fila os agendamentos aceitos cuja cliente não pagou no prazo, ou cancela se a data
+ * já passou.
  * Chamado pela rota de cron.
  */
 export async function liberarAceitesNaoPagos(): Promise<number> {
   const vencidos = await db.booking.findMany({
     where: { status: "AGUARDANDO_PAGAMENTO", pagamentoExpiraEm: { lt: new Date() } },
-    select: { id: true, professionalId: true, payment: { select: { id: true, providerId: true } } },
+    select: { id: true, data: true, inicioMin: true, professionalId: true, payment: { select: { id: true, providerId: true } } },
   });
 
   let liberados = 0;
@@ -208,23 +210,55 @@ export async function liberarAceitesNaoPagos(): Promise<number> {
         continue;
       }
     }
+    // Serviço que já teria começado não volta à fila: ficaria para sempre "sem profissional".
+    const passou = instanteDoServico(b.data, b.inicioMin) <= new Date();
     await db.$transaction([
       db.payment.deleteMany({ where: { bookingId: b.id, status: { in: ["PENDENTE", "FALHOU"] } } }),
       db.booking.update({
         where: { id: b.id },
-        data: {
-          status: "AGUARDANDO_PROFISSIONAL",
-          professionalId: null,
-          pagamentoExpiraEm: null,
-        },
+        data: passou
+          ? {
+              status: "CANCELADO",
+              canceladoEm: new Date(),
+              canceladoPor: "SISTEMA",
+              motivoCancelamento: "A cliente não pagou no prazo",
+              pagamentoExpiraEm: null,
+            }
+          : { status: "AGUARDANDO_PROFISSIONAL", professionalId: null, pagamentoExpiraEm: null },
       }),
     ]);
     liberados++;
     if (b.professionalId) await avisarServicoRetirado(b.id, b.professionalId, "a cliente não pagou no prazo");
+    if (passou) {
+      await avisarCancelamento(b.id, "nada foi cobrado, porque o prazo para pagar terminou");
+      continue;
+    }
     const { passarParaProxima } = await import("@/lib/matching/serie");
     await passarParaProxima(b.id).catch((err) =>
       console.error("[cobranca] refila após prazo vencido falhou", err),
     );
   }
   return liberados;
+}
+
+/**
+ * Tira do provedor uma cobrança ainda não paga e apaga o nosso registro dela. Deixar o link vivo
+ * permitiria pagar por um serviço que não existe mais.
+ */
+export async function removerCobrancaAberta(p: { id: string; providerId: string | null }): Promise<"REMOVIDA" | "PAGA" | "FALHOU"> {
+  if (p.providerId) {
+    try {
+      const situacao = await payments.consultarStatus(p.providerId);
+      if (situacao === "PAGO_RETIDO") {
+        await confirmarPagamentoDeServico(p.providerId);
+        return "PAGA";
+      }
+      if (situacao !== "REMOVIDA") await payments.cancelarCobranca(p.providerId);
+    } catch (err) {
+      console.error("[cobranca] não consegui remover a cobrança", p.id, err);
+      return "FALHOU";
+    }
+  }
+  const { count } = await db.payment.deleteMany({ where: { id: p.id, status: { in: ["PENDENTE", "FALHOU"] } } });
+  return count > 0 ? "REMOVIDA" : "PAGA";
 }

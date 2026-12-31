@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { ATENDIMENTO } from "@/lib/marca";
 import { avisarMensagemRecebida } from "@/lib/email/notificacoes";
-import type { StatusMensagem } from "@/generated/prisma/enums";
+import { AVANCO } from "@/lib/avisos/registro";
 import { celularLocal, primeiraVez, responder } from "./index";
 
 /** A Meta só aceita texto livre até 24 h depois da última mensagem da pessoa. */
@@ -91,15 +91,8 @@ export async function enviarNaConversa(conversaId: string, para: string, texto: 
   });
 }
 
-/** Os avisos de entrega chegam fora de ordem: o status só avança. */
-const ANTES: Record<string, { novo: StatusMensagem; de: StatusMensagem[] }> = {
-  delivered: { novo: "ENTREGUE", de: ["ENVIADA"] },
-  read: { novo: "LIDA", de: ["ENVIADA", "ENTREGUE"] },
-  failed: { novo: "FALHOU", de: ["ENVIADA"] },
-};
-
 export async function atualizarEntrega(waId: string, status: string): Promise<void> {
-  const passo = ANTES[status];
+  const passo = AVANCO[status];
   if (!passo) return;
   await db.mensagemWhatsapp.updateMany({ where: { waId, status: { in: passo.de } }, data: { status: passo.novo } });
 }

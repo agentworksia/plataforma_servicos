@@ -1,8 +1,9 @@
 import "server-only";
+import { registrarAviso } from "@/lib/avisos/registro";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
-import { enviarAosAdmins, enviarModelo } from "@/lib/whatsapp";
+import { enviarAosAdmins, enviarModelo, primeiraVez } from "@/lib/whatsapp";
 import { CONTATO, nomeCurto, servico } from "@/lib/whatsapp/avisos";
 import { LABEL_METODO, LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
 import { formatBRL, formatData, formatDuracao, formatInstante, formatTelefone, minutosParaHora } from "@/lib/format";
@@ -75,9 +76,22 @@ const painel = () => `${env.NEXT_PUBLIC_APP_URL}/profissional`;
 const painelAdmin = () => `${env.NEXT_PUBLIC_APP_URL}/admin/agendamentos`;
 const primeiroNome = (nome: string | null) => esc((nome ?? "").trim().split(/\s+/)[0] || "Olá");
 
-async function enviar(para: string | string[], assunto: string, html: string) {
+/** `aviso` faz o envio aparecer no painel, no cartão do serviço. */
+async function enviar(para: string | string[], assunto: string, html: string, aviso?: { bookingId: string; tipo: string }) {
   const { enviarEmail } = await import("@/lib/email");
-  await enviarEmail({ para, assunto, html });
+  if (!aviso) {
+    await enviarEmail({ para, assunto, html });
+    return;
+  }
+  const registro = { ...aviso, canal: "EMAIL" as const, destino: String(para) };
+  try {
+    const r = await enviarEmail({ para, assunto, html });
+    await registrarAviso({ ...registro, status: "ENVIADA", externoId: r?.id });
+  } catch (err) {
+    const motivo = (err as { message?: string } | null)?.message ?? "O provedor de e-mail recusou.";
+    await registrarAviso({ ...registro, status: "FALHOU", motivo });
+    throw err;
+  }
 }
 
 /**
@@ -90,6 +104,7 @@ export async function avisarOfertaNova(offerId: string): Promise<void> {
     const oferta = await db.bookingOffer.findUnique({
       where: { id: offerId },
       select: {
+        bookingId: true,
         expiraEm: true,
         abrangeSerie: true,
         professional: { select: { user: { select: { ...CONTATO, email: true } } } },
@@ -117,7 +132,7 @@ export async function avisarOfertaNova(offerId: string): Promise<void> {
       formatData(b.data),
       formatBRL(b.repasseProfissional),
       formatInstante(oferta.expiraEm),
-    ], [`oferta:${offerId}:sim`, `oferta:${offerId}:nao`]);
+    ], [`oferta:${offerId}:sim`, `oferta:${offerId}:nao`], oferta.bookingId);
 
     const serie = oferta.abrangeSerie
       ? `<p>Esta oferta é da <strong>série inteira</strong>: aceitando, as próximas datas também ficam reservadas para você.</p>`
@@ -140,6 +155,7 @@ ${serie}
 <p>Responda até <strong>${formatInstante(oferta.expiraEm)}</strong>. Depois desse prazo a diária é oferecida para a próxima da fila.</p>`,
         { texto: "Aceitar ou recusar", url: painel() },
       ),
+      { bookingId: oferta.bookingId, tipo: "prof_nova_oferta" },
     );
   } catch (err) {
     console.error("[aviso] e-mail de oferta falhou", offerId, err);
@@ -177,7 +193,7 @@ export async function avisarDesignacao(bookingId: string): Promise<void> {
         `${b.address.bairro}, ${b.address.cidade}`,
         formatData(b.data),
         formatInstante(b.recusaAte),
-      ]);
+      ], [], bookingId);
     }
 
     const prazo = b.recusaAte
@@ -195,6 +211,7 @@ ${prazo}
 <p>O endereço completo e os dados da cliente ficam no painel depois da confirmação.</p>`,
         { texto: "Confirmar ou recusar", url: painel() },
       ),
+      { bookingId, tipo: "prof_servico_designado" },
     );
   } catch (err) {
     console.error("[aviso] e-mail de designação falhou", bookingId, err);
@@ -229,8 +246,8 @@ export async function avisarCobrancaACliente(bookingId: string, momento: "NOVA" 
     const nova = momento === "NOVA";
     const cliente = b.client.user;
     const comuns = [nomeCurto(cliente.name), servico(b.tipoServico), formatData(b.data)];
-    if (nova) await enviarModelo(cliente, "cliente_pagar_servico", [...comuns, formatBRL(b.valorTotal), prazo]);
-    else await enviarModelo(cliente, "cliente_prazo_acabando", [...comuns, prazo]);
+    if (nova) await enviarModelo(cliente, "cliente_pagar_servico", [...comuns, formatBRL(b.valorTotal), prazo], [], bookingId);
+    else await enviarModelo(cliente, "cliente_prazo_acabando", [...comuns, prazo], [], bookingId);
     await enviar(
       b.client.user.email,
       nova
@@ -247,9 +264,89 @@ ${tabelaDoServico(b, linha("Valor", `<strong>${formatBRL(b.valorTotal)}</strong>
 <p style="font-size:14px;color:#8a8178">Já pagou? Pode ignorar este aviso. O valor fica retido até o serviço ser concluído.</p>`,
         { texto: "Ver e pagar", url: `${env.NEXT_PUBLIC_APP_URL}/cliente/agendamentos/${bookingId}` },
       ),
+      { bookingId, tipo: nova ? "cliente_pagar_servico" : "cliente_prazo_acabando" },
     );
   } catch (err) {
     console.error("[aviso] e-mail de cobrança falhou", bookingId, momento, err);
+  }
+}
+
+/** Serviço concluído: pede a avaliação à cliente. */
+export async function avisarConclusao(bookingId: string): Promise<void> {
+  try {
+    const b = await db.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        tipoServico: true,
+        data: true,
+        inicioMin: true,
+        duracaoMinutos: true,
+        address: { select: { bairro: true, cidade: true } },
+        client: { select: { user: { select: { ...CONTATO, email: true } } } },
+        professional: { select: { user: { select: { name: true } } } },
+      },
+    });
+    if (!b?.professional) return;
+    const cliente = b.client.user;
+    const prof = nomeCurto(b.professional.user.name);
+    await enviarModelo(
+      cliente,
+      "cliente_servico_concluido",
+      [nomeCurto(cliente.name), servico(b.tipoServico), prof],
+      [5, 4, 3, 2, 1].map((nota) => `nota:${bookingId}:${nota}`),
+      bookingId,
+    );
+
+    if (!podeEnviar() || !cliente.email) return;
+    await enviar(
+      cliente.email,
+      "Serviço concluído: como foi?",
+      layout(
+        `<p>${primeiroNome(cliente.name)}, o seu serviço foi marcado como concluído por ${esc(prof)}. Como foi?</p>
+${tabelaDoServico(b)}
+<p>Dê uma nota de 1 a 5 e, se quiser, deixe um comentário.</p>
+<p style="font-size:14px;color:#8a8178">Se algo não saiu como combinado, escreva para ${MARCA.contato.email} em até 48 horas. Já avaliou? Pode ignorar este aviso.</p>`,
+        { texto: "Avaliar o serviço", url: `${env.NEXT_PUBLIC_APP_URL}/cliente/agendamentos/${bookingId}` },
+      ),
+      { bookingId, tipo: "cliente_servico_concluido" },
+    );
+  } catch (err) {
+    console.error("[aviso] conclusão falhou", bookingId, err);
+  }
+}
+
+/** Só com o Pix confirmado pelo banco. A marca evita repetir se duas telas confirmarem juntas. */
+export async function avisarRepasse(payoutId: string): Promise<void> {
+  try {
+    const p = await db.payout.findUnique({
+      where: { id: payoutId },
+      select: {
+        valor: true,
+        bookingId: true,
+        booking: { select: { data: true } },
+        professional: { select: { user: { select: { ...CONTATO, email: true } } } },
+      },
+    });
+    if (!p || !(await primeiraVez(`repasse:${payoutId}`, "AVISO"))) return;
+    const prof = p.professional.user;
+    const valor = formatBRL(p.valor);
+    const dia = formatData(p.booking.data);
+    await enviarModelo(prof, "prof_repasse_enviado", [nomeCurto(prof.name), valor, dia], [], p.bookingId);
+
+    if (!podeEnviar() || !prof.email) return;
+    await enviar(
+      prof.email,
+      `Seu repasse de ${valor} foi enviado`,
+      layout(
+        `<p>${primeiroNome(prof.name)}, enviamos por Pix o repasse do serviço de ${dia}.</p>
+<p style="font-size:18px">Valor: <strong>${valor}</strong></p>
+<p style="font-size:14px;color:#8a8178">O prazo de crédito depende do seu banco.</p>`,
+        { texto: "Ver meus ganhos", url: `${env.NEXT_PUBLIC_APP_URL}/profissional/ganhos` },
+      ),
+      { bookingId: p.bookingId, tipo: "prof_repasse_enviado" },
+    );
+  } catch (err) {
+    console.error("[aviso] repasse falhou", payoutId, err);
   }
 }
 
@@ -285,7 +382,7 @@ export async function avisarServicoRetirado(bookingId: string, professionalId: s
       formatData(b.data),
       minutosParaHora(b.inicioMin),
       motivo,
-    ]);
+    ], [], bookingId);
     await enviar(
       p.user.email,
       `Serviço fora da sua agenda: ${formatData(b.data)}, ${minutosParaHora(b.inicioMin)}`,
@@ -294,9 +391,87 @@ export async function avisarServicoRetirado(bookingId: string, professionalId: s
 ${tabelaDoServico(b, linha("Motivo", esc(motivo)))}`,
         { texto: "Ver minha agenda", url: painel() },
       ),
+      { bookingId, tipo: "prof_servico_retirado" },
     );
   } catch (err) {
     console.error("[aviso] serviço retirado falhou", bookingId, err);
+  }
+}
+
+const SELECT_CLIENTE = {
+  tipoServico: true,
+  data: true,
+  inicioMin: true,
+  duracaoMinutos: true,
+  address: { select: { bairro: true, cidade: true } },
+  client: { select: { user: { select: { ...CONTATO, email: true } } } },
+} as const;
+
+/** `situacao` diz o que acontece com o dinheiro. */
+export async function avisarCancelamento(bookingId: string, situacao: string): Promise<void> {
+  try {
+    const b = await db.booking.findUnique({ where: { id: bookingId }, select: SELECT_CLIENTE });
+    if (!b) return;
+    const cliente = b.client.user;
+    await enviarModelo(
+      cliente,
+      "cliente_cancelamento",
+      [nomeCurto(cliente.name), servico(b.tipoServico), formatData(b.data), situacao],
+      [],
+      bookingId,
+    );
+
+    if (!podeEnviar() || !cliente.email) return;
+    await enviar(
+      cliente.email,
+      `Serviço cancelado: ${formatData(b.data)}`,
+      layout(
+        `<p>${primeiroNome(cliente.name)}, este serviço foi cancelado.</p>
+${tabelaDoServico(b, linha("Situação do valor", esc(situacao)))}
+<p style="font-size:14px;color:#8a8178">Ficou com dúvida? Escreva para ${MARCA.contato.email}.</p>`,
+        { texto: "Ver no painel", url: `${env.NEXT_PUBLIC_APP_URL}/cliente/agendamentos/${bookingId}` },
+      ),
+      { bookingId, tipo: "cliente_cancelamento" },
+    );
+  } catch (err) {
+    console.error("[aviso] cancelamento falhou", bookingId, err);
+  }
+}
+
+/** O admin mudou data, horário, endereço ou valor. Só por e-mail: não há modelo aprovado na Meta. */
+export async function avisarAlteracao(bookingId: string, aProfissional: boolean): Promise<void> {
+  if (!podeEnviar()) return;
+  try {
+    const b = await db.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        ...SELECT_CLIENTE,
+        valorTotal: true,
+        professional: { select: { user: { select: { name: true, email: true } } } },
+      },
+    });
+    if (!b) return;
+    const mandar = async (quem: { name: string | null; email: string }, extras: string, url: string) => {
+      try {
+        await enviar(
+          quem.email,
+          `Seu serviço foi alterado: ${formatData(b.data)}, ${minutosParaHora(b.inicioMin)}`,
+          layout(
+            `<p>${primeiroNome(quem.name)}, nossa equipe alterou este serviço. Confira como ele ficou:</p>
+${tabelaDoServico(b, extras)}
+<p style="font-size:14px;color:#8a8178">Algo não está certo? Escreva para ${MARCA.contato.email}.</p>`,
+            { texto: "Ver os detalhes", url: `${env.NEXT_PUBLIC_APP_URL}${url}` },
+          ),
+          { bookingId, tipo: "servico_alterado" },
+        );
+      } catch (err) {
+        console.error("[aviso] alteração falhou", bookingId, err);
+      }
+    };
+    await mandar(b.client.user, linha("Valor", formatBRL(b.valorTotal)), `/cliente/agendamentos/${bookingId}`);
+    if (aProfissional && b.professional) await mandar(b.professional.user, "", `/profissional/servicos/${bookingId}`);
+  } catch (err) {
+    console.error("[aviso] alteração falhou", bookingId, err);
   }
 }
 

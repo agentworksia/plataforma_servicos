@@ -33,7 +33,7 @@ export function DesignarProfissional({
 }) {
   const sugerida = opcoes.find((p) => p.sugerida);
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 max-w-full space-y-1">
       <ActionForm
         action={atribuirManualmente}
         submitLabel={atual ? "Trocar" : "Atribuir"}
@@ -44,7 +44,7 @@ export function DesignarProfissional({
         <select
           name="professionalId"
           defaultValue=""
-          className="h-9 max-w-full rounded-lg border border-areia-300 bg-white px-2 text-sm"
+          className="h-9 w-full min-w-0 rounded-lg sm:w-auto border border-areia-300 bg-white px-2 text-sm"
         >
           <option value="" disabled>
             {atual ? `Trocar ${atual} por…` : "Escolher profissional…"}

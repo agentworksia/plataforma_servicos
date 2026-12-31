@@ -545,6 +545,7 @@ model Booking {
   payment      Payment?
   payout       Payout?
   review       Review?
+  avisos       AvisoEnviado[]
 
   @@index([clientId])
   @@index([professionalId])
@@ -780,6 +781,31 @@ model MensagemWhatsapp {
 
   @@index([conversaId, criadoEm])
   @@map("mensagens_whatsapp")
+}
+
+enum CanalAviso {
+  EMAIL
+  WHATSAPP
+}
+
+/// Cada aviso que saiu, ou tentou sair. Apagado depois de 6 meses.
+model AvisoEnviado {
+  id        String         @id @default(cuid())
+  bookingId String?
+  canal     CanalAviso
+  tipo      String?
+  destino   String?
+  status    StatusMensagem
+  externoId String?        @unique
+  codigo    Int?
+  motivo    String?
+  criadoEm  DateTime       @default(now())
+
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, criadoEm])
+  @@index([status, criadoEm])
+  @@map("avisos_enviados")
 }
 
 model Setting {

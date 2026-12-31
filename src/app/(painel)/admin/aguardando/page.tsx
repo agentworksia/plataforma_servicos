@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
-import { formatDuracao, formatData, formatBRL, minutosParaHora, formatInstante } from "@/lib/format";
+import { formatDuracao, formatData, formatBRL, instanteDoServico, minutosParaHora, formatInstante } from "@/lib/format";
 import { LABEL_SERVICO, STATUS_BOOKING } from "@/lib/bookings/display";
-import { reprocessarFila, tentarEstorno } from "@/lib/admin/bookings-actions";
+import { reenviarAvisos, reprocessarFila, tentarEstorno } from "@/lib/admin/bookings-actions";
 import { preparaOpcoesDeDesignacao } from "@/lib/admin/designacao";
+import { SELECT_GESTAO } from "@/lib/admin/gestao";
 import { DesignarProfissional } from "../designar-profissional";
+import { GerenciarAgendamento } from "../gerenciar-agendamento";
+import { PagamentoEAvisos } from "../pagamento-e-avisos";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -28,18 +31,10 @@ export default async function AdminAguardandoPage() {
       },
       orderBy: { data: "asc" },
       select: {
-        id: true,
-        tipoServico: true,
-        data: true,
-        inicioMin: true,
-        duracaoMinutos: true,
-        status: true,
-        valorTotal: true,
+        ...SELECT_GESTAO,
         designadoEm: true,
         recusaAte: true,
         recebimentoConfirmadoEm: true,
-        pagamentoExpiraEm: true,
-        address: { select: { bairro: true, cidade: true } },
         client: { select: { user: { select: { name: true } } } },
         professional: { select: { user: { select: { name: true } } } },
         offers: { where: { status: "PENDENTE" }, select: { professional: { select: { user: { select: { name: true } } } } } },
@@ -58,6 +53,8 @@ export default async function AdminAguardandoPage() {
       },
     }),
   ]);
+
+  const agora = new Date();
 
   return (
     <section>
@@ -114,6 +111,9 @@ export default async function AdminAguardandoPage() {
                     Cliente: {b.client.user.name} · Profissional: {b.professional?.user.name ?? "—"}
                   </div>
                   <p className="mt-1 text-areia-600">{descricaoSituacao(b)}</p>
+                  {["AGUARDANDO_PROFISSIONAL", "AGUARDANDO_PAGAMENTO"].includes(b.status) && instanteDoServico(b.data, b.inicioMin) <= agora && (
+                    <p className="mt-1 font-medium text-laranja-700">A data deste serviço já passou. Edite, cancele ou exclua.</p>
+                  )}
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <Badge cor={st.cor}>{st.label}</Badge>
@@ -123,14 +123,22 @@ export default async function AdminAguardandoPage() {
                 </div>
               </div>
 
+              <PagamentoEAvisos b={b} />
+
               <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-areia-100 pt-3">
                 {b.status === "AGUARDANDO_PROFISSIONAL" && (
                   <ActionForm action={reprocessarFila} submitLabel="Reprocessar fila" variant="outline" size="sm" className="space-y-0">
                     <input type="hidden" name="bookingId" value={b.id} />
                   </ActionForm>
                 )}
+                {b.status === "AGUARDANDO_PAGAMENTO" && (
+                  <ActionForm action={reenviarAvisos} submitLabel="Reenviar avisos" variant="outline" size="sm" className="space-y-0">
+                    <input type="hidden" name="bookingId" value={b.id} />
+                  </ActionForm>
+                )}
                 <DesignarProfissional bookingId={b.id} atual={b.professional?.user.name} opcoes={opcoesPara(b)} />
               </div>
+              <GerenciarAgendamento b={b} />
             </div>
           );
         })}

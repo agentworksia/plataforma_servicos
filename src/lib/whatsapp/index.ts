@@ -3,12 +3,19 @@ import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getSetting } from "@/lib/settings";
+import { registrarAviso } from "@/lib/avisos/registro";
 import { modelo as buscarModelo, MODELOS, RODAPE, type NomeModelo } from "./modelos";
 
 const GRAPH = "https://graph.facebook.com/v27.0";
 const IDIOMA = "pt_BR";
 
 type Resposta = Record<string, unknown>;
+
+class ErroDaMeta extends Error {
+  constructor(readonly codigo: number | undefined, mensagem: string) {
+    super(mensagem);
+  }
+}
 
 export function configurado(): boolean {
   return !!env.WHATSAPP_ACCESS_TOKEN && !!env.WHATSAPP_PHONE_NUMBER_ID;
@@ -25,9 +32,13 @@ async function chamar(caminho: string, corpo?: unknown): Promise<Resposta> {
   const json = (await r.json().catch(() => ({}))) as Resposta;
   if (!r.ok) {
     const e = json.error as { code?: number; message?: string } | undefined;
-    throw new Error(`Meta ${r.status} (código ${e?.code ?? "?"}): ${e?.message ?? r.statusText}`);
+    throw new ErroDaMeta(e?.code, `Meta ${r.status} (código ${e?.code ?? "?"}): ${e?.message ?? r.statusText}`);
   }
   return json;
+}
+
+function idDaMensagem(r: Resposta): string | undefined {
+  return (r.messages as Array<{ id?: string }> | undefined)?.[0]?.id;
 }
 
 /**
@@ -69,12 +80,14 @@ export async function enviarModelo(
   valores: string[],
   /** O que cada botão de resposta devolve ao webhook, na ordem de `respostas`. */
   respostas: string[] = [],
+  /** Serviço a que o aviso se refere, para aparecer no painel. */
+  bookingId?: string,
 ): Promise<void> {
   if (!configurado() || !destino.telefone || destino.whatsappRecusadoEm) return;
   try {
     const celular = celularLocal(destino.telefone);
     if (!celular || !(await liberadoPara(celular))) return;
-    await chamar(`${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+    const r = await chamar(`${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
       messaging_product: "whatsapp",
       recipient_type: "individual",
       to: `55${celular}`,
@@ -97,8 +110,19 @@ export async function enviarModelo(
         ],
       },
     });
+    // Aceito pela Meta não é entregue: o webhook completa o status.
+    await registrarAviso({ bookingId, canal: "WHATSAPP", tipo: modelo, destino: celular, status: "ENVIADA", externoId: idDaMensagem(r) });
   } catch (err) {
     console.error("[whatsapp] envio falhou", modelo, err instanceof Error ? err.message : err);
+    await registrarAviso({
+      bookingId,
+      canal: "WHATSAPP",
+      tipo: modelo,
+      destino: celularLocal(destino.telefone),
+      status: "FALHOU",
+      codigo: err instanceof ErroDaMeta ? err.codigo : undefined,
+      motivo: err instanceof Error ? err.message : "erro desconhecido",
+    });
   }
 }
 
@@ -120,7 +144,7 @@ export async function responder(para: string, texto: string): Promise<string | n
     type: "text",
     text: { preview_url: false, body: texto },
   });
-  return (r.messages as Array<{ id?: string }> | undefined)?.[0]?.id ?? null;
+  return idDaMensagem(r) ?? null;
 }
 
 /**

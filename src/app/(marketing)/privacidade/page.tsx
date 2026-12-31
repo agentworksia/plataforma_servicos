@@ -94,6 +94,7 @@ export default function PrivacidadePage() {
         manter: registros financeiros de serviços pagos ficam cinco anos, por prazo prescricional e
         obrigação fiscal, e os documentos de identidade e comprovantes de residência são apagados em até 30
         dias do encerramento. As conversas do atendimento pelo WhatsApp são apagadas depois de 12 meses.
+        O registro dos avisos enviados (para qual e-mail ou número, e se chegou) é apagado depois de 6 meses.
       </p>
 
       <h2 className="mt-6 titulo-secao text-xl text-areia-900">Cookies</h2>
