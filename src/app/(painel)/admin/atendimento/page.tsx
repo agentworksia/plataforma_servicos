@@ -22,6 +22,9 @@ const ENTREGA: Record<StatusMensagem, string> = {
   FALHOU: "não foi entregue",
 };
 
+/** Número de fora do Brasil sai como "+1646…": com 11 dígitos, pareceria um celular com DDD. */
+const numeroDe = (x: { telefone: string; waId: string }) => (x.waId.startsWith("55") ? formatTelefone(x.telefone) : `+${x.waId}`);
+
 export default async function AdminAtendimentoPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   await requireRole("ADMIN");
   const { c } = await searchParams;
@@ -47,8 +50,8 @@ export default async function AdminAtendimentoPage({ searchParams }: { searchPar
     select: { name: true, telefone: true, role: true, professionalProfile: { select: { id: true } } },
   });
   const cadastrosDe = (telefone: string) => cadastros.filter((u) => u.telefone === telefone);
-  const nomeDe = (x: { telefone: string; nomePerfil: string | null }) =>
-    cadastrosDe(x.telefone)[0]?.name ?? x.nomePerfil ?? formatTelefone(x.telefone);
+  const nomeDe = (x: { telefone: string; waId: string; nomePerfil: string | null }) =>
+    cadastrosDe(x.telefone)[0]?.name ?? x.nomePerfil ?? numeroDe(x);
 
   const mensagens = aberta ? [...aberta.mensagens].reverse() : [];
 
@@ -95,14 +98,14 @@ export default async function AdminAtendimentoPage({ searchParams }: { searchPar
           </ul>
 
           {aberta ? (
-            <div className="flex h-[calc(100dvh-11rem)] min-h-0 flex-col md:h-auto">
+            <div className="flex h-[calc(100dvh-11rem)] min-h-0 min-w-0 flex-col md:h-auto">
               <header className="border-b border-areia-200 px-4 py-3">
                 <Link href="/admin/atendimento" className="text-sm font-medium text-marinho-700 md:hidden">
                   ← Conversas
                 </Link>
                 <h2 className="titulo-secao text-areia-900">{nomeDe(aberta)}</h2>
                 <p className="flex flex-wrap gap-x-3 text-sm text-areia-600">
-                  <span className="numeros">{formatTelefone(aberta.telefone)}</span>
+                  <span className="numeros">{numeroDe(aberta)}</span>
                   {cadastrosDe(aberta.telefone).length === 0 && <span>Sem cadastro</span>}
                   {cadastrosDe(aberta.telefone).map((u, i) =>
                     u.professionalProfile ? (
@@ -127,7 +130,7 @@ export default async function AdminAtendimentoPage({ searchParams }: { searchPar
                         )}
                       >
                         {m.autor && <p className="text-xs text-areia-600">{m.autor}</p>}
-                        <p className="whitespace-pre-wrap break-words">{m.texto}</p>
+                        <p className="whitespace-pre-wrap wrap-anywhere">{m.texto}</p>
                         <p className={cn("numeros mt-1 text-xs", m.status === "FALHOU" ? "font-medium text-red-700" : "text-areia-600")}>
                           {formatInstante(m.criadoEm)}
                           {m.status && ` · ${ENTREGA[m.status]}`}
