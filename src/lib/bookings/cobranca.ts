@@ -3,9 +3,14 @@ import { db } from "@/lib/db";
 import { payments } from "@/lib/payments";
 import { exigeDestinoDeRepasse } from "@/lib/assinaturas";
 import { LABEL_SERVICO } from "@/lib/bookings/display";
-import { avisarCancelamento, avisarCobrancaACliente, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import {
+  avisarCancelamento,
+  avisarCobrancaACliente,
+  avisarNovaProfissional,
+  avisarPagamentoConfirmado,
+  avisarServicoRetirado,
+} from "@/lib/email/notificacoes";
 import { instanteDoServico } from "@/lib/format";
-import { avisarNovaProfissional, avisarPagamentoConfirmado } from "@/lib/whatsapp/avisos";
 
 /** Horas que a cliente tem para pagar depois que a profissional aceita. */
 export const HORAS_PARA_PAGAR = 12;

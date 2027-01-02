@@ -3,7 +3,11 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { formatInstante, formatTelefone } from "@/lib/format";
+import { envioLigado } from "@/lib/whatsapp";
 import { janelaAberta } from "@/lib/whatsapp/atendimento";
+import { linkDaConversa } from "@/lib/whatsapp/manual";
+import { MARCA } from "@/lib/marca";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { StatusMensagem } from "@/generated/prisma/enums";
@@ -22,7 +26,7 @@ export default async function AdminAtendimentoPage({ searchParams }: { searchPar
   await requireRole("ADMIN");
   const { c } = await searchParams;
 
-  const [conversas, aberta] = await Promise.all([
+  const [conversas, aberta, ligado] = await Promise.all([
     db.conversaWhatsapp.findMany({
       orderBy: { ultimaMensagemEm: "desc" },
       take: 100,
@@ -34,6 +38,7 @@ export default async function AdminAtendimentoPage({ searchParams }: { searchPar
           include: { mensagens: { orderBy: { criadoEm: "desc" }, take: 200 } },
         })
       : null,
+    envioLigado(),
   ]);
 
   const telefones = [...new Set([...conversas.map((x) => x.telefone), ...(aberta ? [aberta.telefone] : [])])];
@@ -134,7 +139,19 @@ export default async function AdminAtendimentoPage({ searchParams }: { searchPar
                 <RolaAteOFim ultima={mensagens.at(-1)?.id ?? ""} />
               </div>
 
-              {janelaAberta(aberta.ultimaRecebidaEm) ? (
+              {!ligado ? (
+                <div className="border-t border-areia-200 bg-laranja-50 px-4 py-3 text-sm text-areia-800">
+                  <p>O envio pelo painel está desligado. Responda pelo WhatsApp do seu aparelho: a resposta sai do seu número e não aparece aqui.</p>
+                  <a
+                    href={linkDaConversa(aberta.waId, `Olá! Aqui é da ${MARCA.nome}, respondendo à sua mensagem.`)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(buttonVariants({ size: "sm" }), "mt-2")}
+                  >
+                    Responder pelo WhatsApp
+                  </a>
+                </div>
+              ) : janelaAberta(aberta.ultimaRecebidaEm) ? (
                 <CaixaDeResposta key={aberta.id} conversaId={aberta.id} />
               ) : (
                 <p className="border-t border-areia-200 bg-laranja-50 px-4 py-3 text-sm text-areia-800">

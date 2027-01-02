@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
-import { configurado } from "@/lib/whatsapp";
+import { envioLigado } from "@/lib/whatsapp";
 import { enviarNaConversa, janelaAberta } from "@/lib/whatsapp/atendimento";
 
 export type EstadoResposta = { erro?: string; enviada?: number } | undefined;
@@ -14,7 +14,7 @@ export async function responderConversa(_prev: EstadoResposta, formData: FormDat
   const texto = String(formData.get("texto") ?? "").trim();
   if (!texto) return { erro: "Escreva a mensagem." };
   if (texto.length > 4000) return { erro: "A mensagem passa de 4.000 caracteres. Divida em duas." };
-  if (!configurado()) return { erro: "O WhatsApp não está configurado." };
+  if (!(await envioLigado())) return { erro: "O envio pelo painel está desligado. Atualize a página e responda pelo seu WhatsApp." };
 
   const c = await db.conversaWhatsapp.findUnique({
     where: { id: conversaId },

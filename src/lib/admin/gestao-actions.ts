@@ -9,11 +9,11 @@ import type { AdminBookingState } from "@/lib/admin/bookings-actions";
 import { cancelarComPolitica } from "@/lib/bookings/cancelamento";
 import { removerCobrancaAberta } from "@/lib/bookings/cobranca";
 import { prazoDeRecusa } from "@/lib/bookings/designacao";
-import { avisarAdminsDoBooking, avisarAlteracao, avisarCancelamento, avisarDesignacao, avisarServicoRetirado } from "@/lib/email/notificacoes";
+import { avisarAdminsDoBooking, avisarAlteracao, avisarCancelamento, avisarDesignacao, avisarNovaProfissional, avisarServicoRetirado } from "@/lib/email/notificacoes";
 import { dataDeInput, horaParaMinutos, instanteDoServico } from "@/lib/format";
 import { atribuirProximaDaFila } from "@/lib/matching";
 import { DURACOES } from "@/lib/pricing/tabela";
-import { avisarNovaProfissional, situacaoDoValor } from "@/lib/whatsapp/avisos";
+import { situacaoDoValor } from "@/lib/whatsapp/avisos";
 
 const SERIE_EM_OFERTA =
   "Uma profissional está respondendo à oferta da série inteira, que começa por este serviço. Espere a resposta e tente de novo.";

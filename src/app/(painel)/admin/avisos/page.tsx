@@ -34,16 +34,11 @@ export default async function AdminAvisosPage() {
 
       {falhas.find((f) => f.canal === "WHATSAPP")?.codigo === CONTA_BLOQUEADA && (
         <p className="mt-6 rounded-xl border border-laranja-200 bg-laranja-50 p-4 text-sm text-laranja-700">
-          <strong>A última falha no WhatsApp foi por conta bloqueada.</strong> Veja o motivo e peça a análise na{" "}
-          <a
-            href="https://business.facebook.com/business-support-home"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium underline"
-          >
-            Central de Suporte da Meta
-          </a>
-          .
+          <strong>A Meta bloqueou a conta do WhatsApp.</strong> Use os botões &quot;Enviar pelo WhatsApp&quot; em{" "}
+          <Link href="/admin/agendamentos" className="font-medium underline">
+            Agendamentos
+          </Link>{" "}
+          para falar com a cliente e a profissional.
         </p>
       )}
 

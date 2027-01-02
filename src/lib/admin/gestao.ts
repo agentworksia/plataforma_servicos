@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { CONTATO } from "@/lib/whatsapp/avisos";
 import type { BookingStatus } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -28,6 +29,10 @@ export const SELECT_GESTAO = {
   duracaoMinutos: true,
   status: true,
   valorTotal: true,
+  repasseProfissional: true,
+  designadoEm: true,
+  recusaAte: true,
+  recebimentoConfirmadoEm: true,
   metodoPagamento: true,
   pagamentoExpiraEm: true,
   lembretePagamentoEm: true,
@@ -43,6 +48,13 @@ export const SELECT_GESTAO = {
     select: { status: true, valor: true, metodo: true, pagoEm: true, checkoutUrl: true, reembolsadoEm: true, reembolsoMotivo: true },
   },
   payout: { select: { id: true } },
+  review: { select: { id: true } },
+  client: { select: { user: { select: CONTATO } } },
+  professional: { select: { user: { select: CONTATO } } },
+  offers: {
+    where: { status: "PENDENTE" },
+    select: { expiraEm: true, professional: { select: { user: { select: CONTATO } } } },
+  },
   avisos: { orderBy: { criadoEm: "desc" } },
 } satisfies Prisma.BookingSelect;
 

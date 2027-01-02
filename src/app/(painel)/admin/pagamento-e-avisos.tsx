@@ -4,6 +4,8 @@ import { LABEL_METODO, STATUS_PAGAMENTO } from "@/lib/bookings/display";
 import { formatBRL, formatData, formatInstante, formatTelefone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { avisosManuais } from "@/lib/whatsapp/manual";
+import { LinkWhatsapp } from "./link-whatsapp";
 
 const DE_PAGAMENTO = ["cliente_pagar_servico", "cliente_prazo_acabando", "cliente_pagamento_confirmado"];
 
@@ -16,6 +18,8 @@ function entrega(a: Aviso): string {
   if (a.status === "FALHOU") return `não chegou. ${motivoDaFalha(a)}`;
   if (a.status === "LIDA") return "lido";
   if (a.status === "ENTREGUE") return "entregue";
+  // Só o aviso manual é gravado como enviado com motivo: diz quem abriu a conversa.
+  if (a.motivo) return `${a.motivo}, para enviar à mão`;
   return a.canal === "EMAIL" ? "enviado" : "enviado, sem confirmação de entrega";
 }
 
@@ -68,6 +72,24 @@ function Lista({ avisos }: { avisos: Aviso[] }) {
   );
 }
 
+function EnviarPeloWhatsapp({ b }: { b: AgendamentoDoPainel }) {
+  const manuais = avisosManuais(b);
+  if (manuais.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <h3 className="text-sm font-medium text-areia-900">Enviar pelo WhatsApp</h3>
+      <p className="text-sm text-areia-600">Abre a conversa com o texto pronto. Confira e toque em enviar.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {manuais.map((a) => (
+          <LinkWhatsapp key={`${a.para}:${a.tipo}`} href={a.href} bookingId={b.id} tipo={a.tipo}>
+            {`${a.rotulo} (${a.para})`}
+          </LinkWhatsapp>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Se a cliente pagou, e se o pedido de pagamento chegou a ela por e-mail e WhatsApp. */
 export function PagamentoEAvisos({ b }: { b: AgendamentoDoPainel }) {
   const s = situacao(b);
@@ -96,6 +118,8 @@ export function PagamentoEAvisos({ b }: { b: AgendamentoDoPainel }) {
           {b.criadoEm < INICIO_DO_REGISTRO && ` O registro de avisos começou em ${formatData(INICIO_DO_REGISTRO)}.`}
         </p>
       )}
+
+      <EnviarPeloWhatsapp b={b} />
 
       {outros.length > 0 && (
         <details className="mt-2">

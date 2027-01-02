@@ -12,8 +12,7 @@ import { comTrava } from "@/lib/trava";
 import { conferirLiberacao, preparar } from "@/lib/whatsapp";
 import { apagarConversasAntigas } from "@/lib/whatsapp/atendimento";
 import { apagarAvisosAntigos } from "@/lib/avisos/registro";
-import { avisarRepasse } from "@/lib/email/notificacoes";
-import { lembrarVespera } from "@/lib/whatsapp/avisos";
+import { avisarRepasse, lembrarVespera } from "@/lib/email/notificacoes";
 
 export const maxDuration = 60;
 

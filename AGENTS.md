@@ -314,8 +314,12 @@ Regras de negócio que não são óbvias pelo código:
 - **WhatsApp automático** (`lib/whatsapp`, direto na Cloud API da Meta, número (41) 99136-0162). Quinze
   modelos em `modelos.ts`; `preparar`, no cron, registra o número e cadastra os que faltam de hora
   em hora até a Meta aprovar. **Texto aprovado não se edita no código**: use nome novo. O e-mail
-  continua saindo junto. `Setting.WHATSAPP_ENVIO` manda: `desligado` (padrão), `ligado` ou um
-  celular, e aí só ele recebe. PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+  continua saindo junto. `Setting.WHATSAPP_ENVIO` manda: `desligado` (padrão, nenhuma chamada à
+  Meta, nem as da rotina), `ligado` ou um celular, e aí só ele recebe. PARAR/VOLTAR mexem em `User.whatsappRecusadoEm`.
+- **Desligado desde 01/01/2027:** a Meta restringiu a empresa em 28/12/2026 por "automação" e negou a análise. Não religue sem
+  confirmar que a restrição caiu. Receber mensagem continua funcionando; responder é pelo aparelho da equipe.
+- **Aviso manual** (`lib/whatsapp/manual.ts`): os botões "Enviar pelo WhatsApp" do painel abrem `wa.me` com o texto pronto, sem API.
+  O clique vira `AvisoEnviado` com `motivo: "aberto por …"`; se foi enviado, só a pessoa sabe. Quem pediu PARAR não aparece.
 - **O mesmo número atende o público** em `/admin/atendimento` (desde 28/12/2026). O que não é botão, PARAR/VOLTAR
   nem observação de nota vira `ConversaWhatsapp`/`MensagemWhatsapp` (`lib/whatsapp/atendimento.ts`). Texto livre só
   até 24 h depois da última mensagem da pessoa, e cada resposta pode ser cobrada. Só texto: mídia recebe pedido para escrever.
@@ -341,7 +345,7 @@ Regras de negócio que não são óbvias pelo código:
   separados por vírgula.
 - **Serviço que sai da agenda avisa a profissional** (`avisarServicoRetirado`, WhatsApp e e-mail): cliente
   cancelou, não pagou no prazo, série encerrada ou admin trocou a profissional.
-- **Endereço completo só sai em `prof_servico_confirmado`**, com o serviço aceito e pago. Oferta e
+- **Endereço completo só sai em `prof_servico_confirmado`** (e-mail, WhatsApp e botão manual), com o serviço aceito e pago. Oferta e
   designação mostram bairro e cidade. O admin vê o endereço em `/admin/agendamentos`.
 - **O contato com pessoas sai de `ATENDIMENTO`** (`lib/marca.ts`). `WHATSAPP_ATENDIMENTO = null` volta
   todas as telas para o e-mail.

@@ -62,8 +62,16 @@ export async function primeiraVez(chave: string, tipo: string): Promise<boolean>
 }
 
 /**
- * Setting.WHATSAPP_ENVIO: "desligado" (padrão), "ligado" ou um celular. Com um celular, só ele
- * recebe: é o teste com o número real antes de escrever para clientes.
+ * Setting.WHATSAPP_ENVIO em "desligado" (padrão) para toda chamada à Meta: aviso, resposta e as
+ * consultas da rotina. Receber mensagem continua funcionando.
+ */
+export async function envioLigado(): Promise<boolean> {
+  return configurado() && (await getSetting("WHATSAPP_ENVIO", "desligado")) !== "desligado";
+}
+
+/**
+ * Com "ligado" todos recebem. Com um celular, só ele: é o teste com o número real antes de
+ * escrever para clientes.
  */
 async function liberadoPara(celular: string): Promise<boolean> {
   const modo = await getSetting("WHATSAPP_ENVIO", "desligado");
@@ -137,6 +145,7 @@ export async function enviarAosAdmins(modelo: NomeModelo, valores: string[], men
 
 /** Texto livre: a Meta só entrega até 24 h depois da última mensagem da pessoa. Devolve o id da mensagem. */
 export async function responder(para: string, texto: string): Promise<string | null> {
+  if (!(await envioLigado())) return null;
   const r = await chamar(`${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
     messaging_product: "whatsapp",
     recipient_type: "individual",
@@ -154,7 +163,7 @@ export async function responder(para: string, texto: string): Promise<string | n
  */
 export async function preparar(): Promise<Record<string, string> | null> {
   const conta = env.WHATSAPP_BUSINESS_ACCOUNT_ID;
-  if (!configurado() || !conta) return null;
+  if (!conta || !(await envioLigado())) return null;
   const versao = createHash("sha256")
     .update(`${conta}:${env.WHATSAPP_PHONE_NUMBER_ID}:${Object.keys(MODELOS).join()}`)
     .digest("hex")
@@ -249,7 +258,7 @@ type Entidade = {
  * código genérico; aqui vem o motivo e a solução sugerida.
  */
 export async function conferirLiberacao(): Promise<string | null> {
-  if (!configurado()) return null;
+  if (!(await envioLigado())) return null;
   if (!(await primeiraVez(`liberacao:${new Date().toISOString().slice(0, 13)}`, "LIBERACAO"))) return null;
   const r = await chamar(`${env.WHATSAPP_PHONE_NUMBER_ID}?fields=health_status`);
   const saude = r.health_status as { can_send_message?: string; entities?: Entidade[] } | undefined;

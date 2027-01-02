@@ -3,10 +3,21 @@ import { registrarAviso } from "@/lib/avisos/registro";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { MARCA } from "@/lib/marca";
-import { enviarAosAdmins, enviarModelo, primeiraVez } from "@/lib/whatsapp";
+import { enviarAosAdmins, enviarModelo, envioLigado, primeiraVez } from "@/lib/whatsapp";
 import { CONTATO, nomeCurto, servico } from "@/lib/whatsapp/avisos";
 import { LABEL_METODO, LABEL_SERVICO, STATUS_BOOKING, STATUS_PAGAMENTO } from "@/lib/bookings/display";
-import { formatBRL, formatData, formatDuracao, formatInstante, formatTelefone, minutosParaHora } from "@/lib/format";
+import {
+  formatBRL,
+  formatData,
+  formatDuracao,
+  formatEndereco,
+  formatInstante,
+  formatTelefone,
+  hojeEmBrasilia,
+  minutosAgoraEmBrasilia,
+  minutosParaHora,
+} from "@/lib/format";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * Avisos por e-mail: para a profissional, sobre serviço que chegou para ela; para a cliente,
@@ -269,6 +280,145 @@ ${tabelaDoServico(b, linha("Valor", `<strong>${formatBRL(b.valorTotal)}</strong>
   } catch (err) {
     console.error("[aviso] e-mail de cobrança falhou", bookingId, momento, err);
   }
+}
+
+const SELECT_CONFIRMADO = {
+  id: true,
+  tipoServico: true,
+  data: true,
+  inicioMin: true,
+  duracaoMinutos: true,
+  address: {
+    select: { logradouro: true, numero: true, complemento: true, bairro: true, cidade: true, uf: true, cep: true, referencia: true },
+  },
+  client: { select: { user: { select: { ...CONTATO, email: true } } } },
+  professional: { select: { user: { select: { ...CONTATO, email: true } } } },
+} satisfies Prisma.BookingSelect;
+
+type Confirmado = Prisma.BookingGetPayload<{ select: typeof SELECT_CONFIRMADO }>;
+
+/** Único aviso com o endereço completo: só sai com o serviço aceito e pago. */
+async function confirmarParaProfissional(b: Confirmado): Promise<void> {
+  if (!b.professional) return;
+  try {
+    const prof = b.professional.user;
+    const horario = `${minutosParaHora(b.inicioMin)} às ${minutosParaHora(b.inicioMin + b.duracaoMinutos)}`;
+    await enviarModelo(prof, "prof_servico_confirmado", [
+      nomeCurto(prof.name),
+      servico(b.tipoServico),
+      formatData(b.data),
+      horario,
+      formatEndereco(b.address) + (b.address.referencia ? ` (${b.address.referencia})` : ""),
+      nomeCurto(b.client.user.name),
+    ], [], b.id);
+
+    if (!podeEnviar() || !prof.email) return;
+    const extras = [
+      linha("Endereço", `<strong>${esc(formatEndereco(b.address))}</strong>`),
+      b.address.referencia ? linha("Referência", esc(b.address.referencia)) : "",
+      linha("Cliente", esc(nomeCurto(b.client.user.name))),
+    ].join("\n  ");
+    await enviar(
+      prof.email,
+      `Serviço confirmado: ${formatData(b.data)}, ${minutosParaHora(b.inicioMin)}. Veja o endereço`,
+      layout(
+        `<p>${primeiroNome(prof.name)}, a cliente pagou e este serviço está confirmado.</p>
+${tabelaDoServico(b, extras)}`,
+        { texto: "Ver no painel", url: `${env.NEXT_PUBLIC_APP_URL}/profissional/servicos/${b.id}` },
+      ),
+      { bookingId: b.id, tipo: "prof_servico_confirmado" },
+    );
+  } catch (err) {
+    console.error("[aviso] confirmação à profissional falhou", b.id, err);
+  }
+}
+
+/** Serviço já pago que mudou de profissional, horário ou endereço: ela precisa do endereço. */
+export async function avisarNovaProfissional(bookingId: string): Promise<void> {
+  try {
+    const b = await db.booking.findUnique({ where: { id: bookingId }, select: SELECT_CONFIRMADO });
+    if (b) await confirmarParaProfissional(b);
+  } catch (err) {
+    console.error("[aviso] nova profissional falhou", bookingId, err);
+  }
+}
+
+export async function avisarPagamentoConfirmado(bookingId: string): Promise<void> {
+  try {
+    const b = await db.booking.findUnique({ where: { id: bookingId }, select: SELECT_CONFIRMADO });
+    if (!b?.professional) return;
+    // Primeiro a profissional: sem o endereço ela não chega. Cada aviso trata o próprio erro.
+    await confirmarParaProfissional(b);
+
+    const cliente = b.client.user;
+    const prof = nomeCurto(b.professional.user.name);
+    await enviarModelo(cliente, "cliente_pagamento_confirmado", [
+      nomeCurto(cliente.name), prof, formatData(b.data), minutosParaHora(b.inicioMin),
+    ], [], bookingId);
+
+    if (!podeEnviar() || !cliente.email) return;
+    await enviar(
+      cliente.email,
+      `Pagamento confirmado: ${formatData(b.data)}, ${minutosParaHora(b.inicioMin)}`,
+      layout(
+        `<p>${primeiroNome(cliente.name)}, recebemos seu pagamento. ${esc(prof)} vai atender você.</p>
+${tabelaDoServico(b)}
+<p style="font-size:14px;color:#8a8178">O valor fica retido até o serviço ser concluído.</p>`,
+        { texto: "Ver os detalhes", url: `${env.NEXT_PUBLIC_APP_URL}/cliente/agendamentos/${bookingId}` },
+      ),
+      { bookingId, tipo: "cliente_pagamento_confirmado" },
+    );
+  } catch (err) {
+    console.error("[aviso] pagamento confirmado falhou", bookingId, err);
+  }
+}
+
+/** Só WhatsApp: o e-mail da aprovação sai em lib/admin/professionals.ts. */
+export async function avisarAprovacao(professionalId: string): Promise<void> {
+  try {
+    const p = await db.professionalProfile.findUnique({ where: { id: professionalId }, select: { user: { select: CONTATO } } });
+    if (p) await enviarModelo(p.user, "prof_cadastro_aprovado", [nomeCurto(p.user.name)]);
+  } catch (err) {
+    console.error("[aviso] aprovação falhou", professionalId, err);
+  }
+}
+
+/** Lembrete à cliente na véspera, a partir das 9 h e até as 20 h. Chamado pelo cron. */
+export async function lembrarVespera(): Promise<number> {
+  const minutos = minutosAgoraEmBrasilia();
+  if (minutos < 9 * 60 || minutos >= 20 * 60 || !(podeEnviar() || (await envioLigado()))) return 0;
+  const amanha = new Date(hojeEmBrasilia().getTime() + 86_400_000);
+  const lista = await db.booking.findMany({
+    where: { status: "AGENDADO", data: amanha, professionalId: { not: null } },
+    select: SELECT_CONFIRMADO,
+  });
+  let enviados = 0;
+  for (const b of lista) {
+    if (!(await primeiraVez(`vespera:${b.id}:${b.data.toISOString().slice(0, 10)}`, "AVISO"))) continue;
+    try {
+      const cliente = b.client.user;
+      const prof = nomeCurto(b.professional?.user.name);
+      await enviarModelo(cliente, "cliente_lembrete_vespera", [
+        nomeCurto(cliente.name), servico(b.tipoServico), minutosParaHora(b.inicioMin), prof,
+      ], [], b.id);
+      if (podeEnviar() && cliente.email) {
+        await enviar(
+          cliente.email,
+          `Seu serviço é amanhã, às ${minutosParaHora(b.inicioMin)}`,
+          layout(
+            `<p>${primeiroNome(cliente.name)}, lembrete: seu serviço é amanhã, com ${esc(prof)}.</p>
+${tabelaDoServico(b)}`,
+            { texto: "Ver os detalhes", url: `${env.NEXT_PUBLIC_APP_URL}/cliente/agendamentos/${b.id}` },
+          ),
+          { bookingId: b.id, tipo: "cliente_lembrete_vespera" },
+        );
+      }
+      enviados++;
+    } catch (err) {
+      console.error("[aviso] lembrete da véspera falhou", b.id, err);
+    }
+  }
+  return enviados;
 }
 
 /** Serviço concluído: pede a avaliação à cliente. */
@@ -566,7 +716,7 @@ export async function avisarMensagemRecebida(conversaId: string, telefone: strin
     await enviar(
       para,
       `Nova mensagem no WhatsApp: ${quem}`,
-      layout(`<p><strong>${esc(quem)}</strong> escreveu para o atendimento. O WhatsApp aceita resposta por 24 horas.</p>`, {
+      layout(`<p><strong>${esc(quem)}</strong> escreveu para o atendimento.</p>`, {
         texto: "Ler e responder",
         url: `${env.NEXT_PUBLIC_APP_URL}/admin/atendimento?c=${conversaId}`,
       }),

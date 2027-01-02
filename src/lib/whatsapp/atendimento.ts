@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { ATENDIMENTO } from "@/lib/marca";
 import { avisarMensagemRecebida } from "@/lib/email/notificacoes";
 import { AVANCO } from "@/lib/avisos/registro";
-import { celularLocal, primeiraVez, responder } from "./index";
+import { celularLocal, envioLigado, primeiraVez, responder } from "./index";
 
 /** A Meta só aceita texto livre até 24 h depois da última mensagem da pessoa. */
 const JANELA_MS = 24 * 3600_000;
@@ -59,6 +59,7 @@ export async function receberMensagem(m: Recebida): Promise<void> {
   // Daqui em diante a mensagem já está guardada: falha no aviso ou na confirmação só vai para o log.
   try {
     if (conversa.naoLidas === 1) await avisarMensagemRecebida(conversa.id, telefone, conversa.nomePerfil);
+    if (!(await envioLigado())) return;
 
     if (midia) {
       await enviarNaConversa(

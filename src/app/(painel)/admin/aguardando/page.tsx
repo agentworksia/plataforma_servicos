@@ -30,15 +30,7 @@ export default async function AdminAguardandoPage() {
         ],
       },
       orderBy: { data: "asc" },
-      select: {
-        ...SELECT_GESTAO,
-        designadoEm: true,
-        recusaAte: true,
-        recebimentoConfirmadoEm: true,
-        client: { select: { user: { select: { name: true } } } },
-        professional: { select: { user: { select: { name: true } } } },
-        offers: { where: { status: "PENDENTE" }, select: { professional: { select: { user: { select: { name: true } } } } } },
-      },
+      select: SELECT_GESTAO,
     }),
     preparaOpcoesDeDesignacao(),
     db.payment.findMany({

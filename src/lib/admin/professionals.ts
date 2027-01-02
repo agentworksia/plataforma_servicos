@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { env } from "@/lib/env";
 import { atribuirProximaDaFila } from "@/lib/matching";
-import { avisarAprovacao } from "@/lib/whatsapp/avisos";
+import { avisarAprovacao } from "@/lib/email/notificacoes";
 
 export type AcaoState = { erro?: string } | undefined;
 
